@@ -1,0 +1,884 @@
+name: DPRO R9 PEST isolated browser demo route upgrade
+'on':
+  workflow_dispatch: null
+permissions:
+  contents: write
+concurrency:
+  group: dpro-r9-stage9-individual
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - name: Prepare pinned DEMO candidates only
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p /tmp/r9-evidence /tmp/r9-browser
+        cat > /tmp/r9-plan.json <<'PLAN'
+        {
+          "assets": {
+            "owner.html": "53bb92f2fbcc39f82f15b5f658f8352a9ee29d77",
+            "staff.html": "b28a4015b33d892eae70e3f425da6682ba7cf8dd",
+            "inquiry.html": "67f46eb46c6ca423abd8c80bbe6d82d4ad9abc82",
+            "customer.html": "e514c27c296d9980ee6b8a22ea38fc16c50e9fcc",
+            "owner-ipad.html": "eca6b04d674b80e022644d7a944720f14e861083",
+            "config.js": "c1dcb7aed06df4668856b0a524e982315e111a51",
+            "demo-core.js": "d603391d2e706802af959a403296fcfc60d535d3",
+            "ui.js": "0e5cd84329ca17663a35228210e2e9e609aaecd3",
+            "owner-app.js": "8f4e7793803f2348d49e9bf8ad80b0b425c7be67",
+            "staff-app.js": "8436f59baa5762ff424bdfe382df66f5dd1d3430",
+            "owner-ipad-app.js": "2cb0117eb4eaf99d64ec1f43926f048f50c25d38",
+            "customer-app.js": "dbccf84da3e45be2dc25e333c837277e2284dba1",
+            "pest-demo-r1.js": "9161d0c14fec0d17819f6c77e118412a129cf8af",
+            "styles.css": "9ab1b3cdf6d446c0abe16cb0e466e6e311495a77"
+          },
+          "patches": [
+            {
+              "repository": "dpro-pest-env-line",
+              "path": "owner-app.js",
+              "baseline_blob": "8f4e7793803f2348d49e9bf8ad80b0b425c7be67",
+              "baseline_commit": "11ae8d066be428584af1be41d78dd3aa564bf547",
+              "code": "DPRO_PEST_ENV",
+              "operations": [
+                {
+                  "operation": "replace_once",
+                  "before": "if(U.demo){renderDemo();return}await U.protect(['owner','dpro_admin'],async()=>loadLive());",
+                  "after": "if(U.demo){renderDemo();const target=new Map([['cases','r9-demo-cases'],['detail','detail'],['reports','r9-demo-reports']]).get(U.qs.get('view'));if(target)document.getElementById(target)?.scrollIntoView({block:'start'});return}await U.protect(['owner','dpro_admin'],async()=>loadLive());"
+                },
+                {
+                  "operation": "replace_once",
+                  "before": "<section class=\"card\" style=\"margin-top:18px\"><div class=\"row\" style=\"justify-content:space-between\"><h2>案件ボード</h2>",
+                  "after": "<section id=\"r9-demo-cases\" class=\"card\" style=\"margin-top:18px\"><div class=\"row\" style=\"justify-content:space-between\"><h2>案件ボード</h2>"
+                },
+                {
+                  "operation": "replace_once",
+                  "before": "<section class=\"card\" style=\"margin-top:18px\"><h2>報告承認</h2><div id=\"reports\"></div></section>",
+                  "after": "<section id=\"r9-demo-reports\" class=\"card\" style=\"margin-top:18px\"><h2>報告承認</h2><div id=\"reports\"></div></section>"
+                }
+              ]
+            },
+            {
+              "repository": "dpro-pest-env-line",
+              "path": "staff-app.js",
+              "baseline_blob": "8436f59baa5762ff424bdfe382df66f5dd1d3430",
+              "baseline_commit": "11ae8d066be428584af1be41d78dd3aa564bf547",
+              "code": "DPRO_PEST_ENV",
+              "operations": [
+                {
+                  "operation": "replace_once",
+                  "before": "<button class=\"btn secondary\" id=\"inspection\">現調を保存</button>",
+                  "after": "<button class=\"btn secondary\" id=\"inspection\"${live?'':' disabled aria-disabled=\"true\"'}>${live?'現調を保存':'現調保存（本番のみ）'}</button>"
+                },
+                {
+                  "operation": "replace_once",
+                  "before": "<button class=\"btn secondary\" id=\"treatment\">施工を保存</button>",
+                  "after": "<button class=\"btn secondary\" id=\"treatment\"${live?'':' disabled aria-disabled=\"true\"'}>${live?'施工を保存':'施工保存（本番のみ）'}</button>"
+                }
+              ]
+            }
+          ],
+          "central": {
+            "repository": "dpro-line-systems-site",
+            "path": "systems/pest-env.html",
+            "baseline_blob": "56308c11ba2270b5eb9c8cb5ce20c2d2a3a47dc9",
+            "baseline_commit": "0cf7a54f31b390877f2653b36e0e434e630a35cf",
+            "code": "DPRO_PEST_ENV",
+            "operations": [
+              {
+                "operation": "replace_once",
+                "before": "</head>",
+                "after": "<style id=\"r9e-entry-css\">.r9e-entry{box-sizing:border-box;margin:1.2rem 0 0;padding:clamp(.75rem,2vw,1rem);border:1px solid rgba(255,255,255,.26);border-radius:1rem;background:#1a3b2e;color:#fff;text-align:left;min-width:0;max-width:100%}.r9e-entry h3{margin:0 0 .7rem!important;color:#fff!important;font-size:clamp(18px,2vw,22px);line-height:1.45}.r9e-entry p{color:#e4eee7!important;line-height:1.75;margin:.5rem 0 1rem;font-size:14px}.r9e-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.7rem}.r9e-entry .r9e-card{box-sizing:border-box;display:flex;flex-direction:column;gap:.4rem;padding:.85rem;border:1px solid #d5e8db;border-radius:.8rem;min-height:80px;background:#fff!important;color:#16392b!important;text-decoration:none!important;overflow-wrap:anywhere;min-width:0;line-height:1.5}.r9e-card strong{color:#16392b!important;font-size:16px;font-weight:700}.r9e-card small{color:#395a4d!important;font-size:13px;line-height:1.5}.r9e-card:focus-visible,.r9e-card:hover{outline:3px solid #75e8b4;outline-offset:2px}.r9e-resource{color:#e4eee7!important;text-decoration:underline!important}.r9e-resource:focus-visible{outline:3px solid #75e8b4;outline-offset:2px}@media(max-width:1100px){.r9e-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:740px){.r9e-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:360px){.r9e-grid{grid-template-columns:minmax(0,1fr)}}</style></head>"
+              },
+              {
+                "operation": "replace_once",
+                "before": "Owner Control Center</h3><p>受付BOX、案件化、担当割当、訪問予定、見積、報告確認、Next Actionを同一tenant内で管理します。</p><ul><li>受付BOX → 案件化</li><li>担当・予定・見積</li><li>報告・次回対応</li></ul>",
+                "after": "Owner Control Center</h3><p>公開DEMOは案件ボード・状態変更・Evidence Chain・Next Action・報告承認の模擬操作です。受付BOX・担当割当・見積作成・訪問予定登録は本番側の機能です。</p><ul><li>架空案件と状態確認</li><li>Evidence Chain・Next Action</li><li>報告承認（模擬）</li></ul>"
+              },
+              {
+                "operation": "replace_once",
+                "before": "顧客本人の案件画面</h3><p>本人に紐づく相談・案件だけを表示。相談追記、写真・PDF、訪問予定、公開報告、再訪依頼を確認できます。</p><ul><li>本人案件だけを表示</li><li>写真・PDF Evidence</li><li>訪問予定・次の案内</li></ul>",
+                "after": "顧客本人の案件画面</h3><p>公開DEMOは架空の本人案件・相談メモ・次回予定・Evidenceを表示します。写真・PDFの実保存や再訪依頼の実送信は本番側の機能です。</p><ul><li>架空の本人案件</li><li>相談メモ・Evidence</li><li>次回予定・Next Action</li></ul>"
+              },
+              {
+                "operation": "replace_once",
+                "before": "Staff Field</h3><p>割当案件だけを表示し、Evidence、現調、施工、薬剤、安全確認、報告作成を現場から記録します。</p><ul><li>割当案件scope</li><li>現調・施工・薬剤</li><li>安全確認・報告作成</li></ul>",
+                "after": "Staff Field</h3><p>公開DEMOは担当案件・所見メモ・下書き・薬剤記録・安全確認・報告作成を模擬体験できます。現調・施工の専用保存と写真・PDFの実保存は本番側です。</p><ul><li>架空の担当案件</li><li>所見メモ・薬剤・安全確認</li><li>下書き・報告作成（模擬）</li></ul>"
+              },
+              {
+                "operation": "replace_once",
+                "before": "Property / Zone / Trap</h3><p>物件図面にTrap PINを配置し、端末サイズが変わっても同じ位置を再現。定期物件の地点管理に使えます。</p><ul><li>Property / Zone</li><li>Trap / PIN</li><li>座標保存・再表示</li></ul>",
+                "after": "Property / Zone / Trap</h3><p>公開DEMOは架空の物件・区画・トラップと捕獲数の閲覧です。図面画像やTrap PIN配置・座標保存は本番機能の説明のみです。</p><ul><li>架空物件・区画</li><li>トラップ地点・捕獲数</li><li>PIN配置（説明のみ）</li></ul>"
+              },
+              {
+                "operation": "replace_once",
+                "before": "01 / CUSTOMER",
+                "after": "02 / CUSTOMER"
+              },
+              {
+                "operation": "replace_once",
+                "before": "02 / OWNER",
+                "after": "01 / OWNER"
+              },
+              {
+                "operation": "pest_reorder",
+                "section_id": "live",
+                "cards_html": "\n<div class=\"r9e-entry\" id=\"r9e-dpro-pest-env\" aria-labelledby=\"r9e-dpro-pest-env-title\"><h3 id=\"r9e-dpro-pest-env-title\">体験したい業務を選ぶ</h3><p>登録・コード不要の demo=1 模擬画面です。架空データのみ使用し、本番ログインに切り替えないでください。管理業務の3カードは同じ画面内の指定位置へ移動します。別タブでも同じブラウザのデモデータを共有する場合があります。実写真・PDF送信、LINE送信、本番処理は行いません。</p><div class=\"r9e-grid\"><a class=\"r9e-card\" href=\"https://dpromstk2000-lab.github.io/dpro-pest-env-line/owner.html?demo=1&amp;view=cases\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>案件ボード（管理画面内）</strong><small>案件・状態・担当・次回表示。同じ画面内の指定位置へ</small></a><a class=\"r9e-card\" href=\"https://dpromstk2000-lab.github.io/dpro-pest-env-line/owner.html?demo=1&amp;view=detail\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>現場カルテ（管理画面内）</strong><small>Evidence Chain・Next Action・状態変更。同じ画面内の指定位置へ</small></a><a class=\"r9e-card\" href=\"https://dpromstk2000-lab.github.io/dpro-pest-env-line/owner.html?demo=1&amp;view=reports\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>報告承認（管理画面内）</strong><small>確認待ち報告の模擬承認。同じ画面内の指定位置へ</small></a><a class=\"r9e-card\" href=\"https://dpromstk2000-lab.github.io/dpro-pest-env-line/inquiry.html?demo=1\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>WEB相談受付（模擬）</strong><small>相談フォームと受付完了表示。実送信・案件登録なし</small></a><a class=\"r9e-card\" href=\"https://dpromstk2000-lab.github.io/dpro-pest-env-line/customer.html?demo=1\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>お客様マイページ</strong><small>架空案件・相談メモ・次回予定・Evidence</small></a><a class=\"r9e-card\" href=\"https://dpromstk2000-lab.github.io/dpro-pest-env-line/staff.html?demo=1\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>現場スタッフ</strong><small>担当案件・所見メモ・下書き・薬剤・安全確認・報告作成（模擬）</small></a><a class=\"r9e-card\" href=\"https://dpromstk2000-lab.github.io/dpro-pest-env-line/owner-ipad.html?demo=1\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>現場iPad（閲覧・説明）</strong><small>物件・区画・トラップ捕獲数。図面PIN編集は説明のみ</small></a></div></div>\n"
+              }
+            ]
+          },
+          "cards": [
+            {
+              "label": "案件ボード（管理画面内）",
+              "description": "案件・状態・担当・次回表示。同じ画面内の指定位置へ",
+              "url": "https://dpromstk2000-lab.github.io/dpro-pest-env-line/owner.html?demo=1&view=cases",
+              "kind": "business"
+            },
+            {
+              "label": "現場カルテ（管理画面内）",
+              "description": "Evidence Chain・Next Action・状態変更。同じ画面内の指定位置へ",
+              "url": "https://dpromstk2000-lab.github.io/dpro-pest-env-line/owner.html?demo=1&view=detail",
+              "kind": "business"
+            },
+            {
+              "label": "報告承認（管理画面内）",
+              "description": "確認待ち報告の模擬承認。同じ画面内の指定位置へ",
+              "url": "https://dpromstk2000-lab.github.io/dpro-pest-env-line/owner.html?demo=1&view=reports",
+              "kind": "business"
+            },
+            {
+              "label": "WEB相談受付（模擬）",
+              "description": "相談フォームと受付完了表示。実送信・案件登録なし",
+              "url": "https://dpromstk2000-lab.github.io/dpro-pest-env-line/inquiry.html?demo=1",
+              "kind": "role"
+            },
+            {
+              "label": "お客様マイページ",
+              "description": "架空案件・相談メモ・次回予定・Evidence",
+              "url": "https://dpromstk2000-lab.github.io/dpro-pest-env-line/customer.html?demo=1",
+              "kind": "role"
+            },
+            {
+              "label": "現場スタッフ",
+              "description": "担当案件・所見メモ・下書き・薬剤・安全確認・報告作成（模擬）",
+              "url": "https://dpromstk2000-lab.github.io/dpro-pest-env-line/staff.html?demo=1",
+              "kind": "role"
+            },
+            {
+              "label": "現場iPad（閲覧・説明）",
+              "description": "物件・区画・トラップ捕獲数。図面PIN編集は説明のみ",
+              "url": "https://dpromstk2000-lab.github.io/dpro-pest-env-line/owner-ipad.html?demo=1",
+              "kind": "role"
+            }
+          ],
+          "old_cards": [
+            {
+              "label": "WEB相談受付",
+              "description": "症状・場所・相談フォーム",
+              "url": "https://dpromstk2000-lab.github.io/dpro-pest-env-line/inquiry.html?demo=1",
+              "kind": "role"
+            },
+            {
+              "label": "お客様マイページ",
+              "description": "本人案件・相談履歴・次回予定",
+              "url": "https://dpromstk2000-lab.github.io/dpro-pest-env-line/customer.html?demo=1",
+              "kind": "role"
+            },
+            {
+              "label": "現場スタッフ",
+              "description": "担当案件・現調・施工・安全確認",
+              "url": "https://dpromstk2000-lab.github.io/dpro-pest-env-line/staff.html?demo=1",
+              "kind": "role"
+            },
+            {
+              "label": "現場iPad",
+              "description": "物件・区画・トラップ地点",
+              "url": "https://dpromstk2000-lab.github.io/dpro-pest-env-line/owner-ipad.html?demo=1",
+              "kind": "role"
+            }
+          ],
+          "mode": {
+            "old": "ブラウザ内の架空データDEMO（DEMO時のAPI通信ブロックをソースで確認）",
+            "new": "ブラウザ内の架空データDEMO（DEMO時のAPI通信ブロックをソースで確認）。管理3カードは同じ画面内の位置移動。図面PIN編集は説明のみ。"
+          },
+          "baseline": "11ae8d066be428584af1be41d78dd3aa564bf547",
+          "catalog_blob": "1e586135e9af7b9157233f6b6ebe0deec42abb9a",
+          "portal_blob": "22e65888ae821cfa92b31c6822bfa64ae93cf521",
+          "samples": [
+            {
+              "code": "HAIR",
+              "path": "systems/hair-salon.html",
+              "demo_path": "r9-sample/hair.html",
+              "demo_sha": "6105846b42056e750301a66c537904af7bd58386f39975dd85d8f1d48aec10e3",
+              "views": {
+                "dashboard": "オーナー管理",
+                "calendar": "予約カレンダー",
+                "reservations": "予約・施術進行",
+                "booking": "電話・店頭予約",
+                "customers": "顧客管理・360°美容カルテ",
+                "formula": "カラー・薬剤履歴",
+                "photos": "カルテ写真（見本）",
+                "followups": "再来店フォロー",
+                "staff": "スタッフ・メニュー管理",
+                "settings": "店舗設定・営業時間",
+                "analytics": "簡易集計",
+                "migration": "顧客CSV取込（説明のみ）",
+                "ipad": "店内iPad相当（模擬）",
+                "staffrole": "スタッフ施術相当（模擬）",
+                "customer": "お客様用 LINE予約（模擬）",
+                "member": "お客様用 予約確認・再予約（模擬）",
+                "system": "SYSTEM CHECK（模擬環境）",
+                "guide": "操作ガイド"
+              },
+              "new": {
+                "cards": [
+                  {
+                    "label": "模擬｜オーナー管理",
+                    "description": "本日の予約・対応状況／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=dashboard",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜予約カレンダー",
+                    "description": "日・週・月の予約を確認／閲覧・画面切替（予約操作は別画面）",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=calendar",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜予約・施術進行",
+                    "description": "来店から施術完了まで／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=reservations",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜電話・店頭予約",
+                    "description": "予約登録・日程変更／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=booking",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜顧客管理・360°美容カルテ",
+                    "description": "顧客履歴・施術記録／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=customers",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜カラー・薬剤履歴",
+                    "description": "配合・施術履歴・次回提案／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=formula",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜カルテ写真（見本）",
+                    "description": "施術前後の見本・写真履歴／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=photos",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜再来店フォロー",
+                    "description": "期限到来・対応済み／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=followups",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜スタッフ・メニュー管理",
+                    "description": "担当者・施術メニュー／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=staff",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜店舗設定・営業時間",
+                    "description": "店舗・営業日・受付条件／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=settings",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜簡易集計",
+                    "description": "予約・対応件数の見本／閲覧・説明",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=analytics",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜顧客CSV取込（説明のみ）",
+                    "description": "実ファイル取込は不可／説明のみ",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=migration",
+                    "kind": "description"
+                  },
+                  {
+                    "label": "模擬｜店内iPad相当（模擬）",
+                    "description": "来店受付・予約ボード／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=ipad",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜スタッフ施術相当（模擬）",
+                    "description": "担当予約・施術カルテ／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=staffrole",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜お客様用 LINE予約（模擬）",
+                    "description": "メニュー・担当・30分枠／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=customer",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜お客様用 予約確認・再予約（模擬）",
+                    "description": "予約・来店履歴・変更／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=member",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜SYSTEM CHECK（模擬環境）",
+                    "description": "通信遮断・体験範囲／説明のみ",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=system",
+                    "kind": "description"
+                  },
+                  {
+                    "label": "模擬｜操作ガイド",
+                    "description": "体験の進め方／閲覧・説明",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/hair.html?view=guide",
+                    "kind": "business"
+                  }
+                ]
+              },
+              "old": {
+                "primary": {
+                  "url": "https://dpromstk2000-lab.github.io/dpro-hair-salon-line/owner.html",
+                  "label": "管理DEMOを開く",
+                  "owner": true
+                },
+                "pin": "1234",
+                "cards_urls": [
+                  "https://dpromstk2000-lab.github.io/dpro-hair-salon-line/index.html",
+                  "https://dpromstk2000-lab.github.io/dpro-hair-salon-line/member.html",
+                  "https://dpromstk2000-lab.github.io/dpro-hair-salon-line/owner-ipad.html",
+                  "https://dpromstk2000-lab.github.io/dpro-hair-salon-line/staff.html"
+                ]
+              }
+            },
+            {
+              "code": "NAIL",
+              "path": "systems/nail.html",
+              "demo_path": "r9-sample/nail.html",
+              "demo_sha": "7e72b14aee3f8fdeb7d5d42d852961eb5fd2bd284400673cf71d8cd050f56806",
+              "views": {
+                "dashboard": "オーナー管理",
+                "calendar": "予約カレンダー",
+                "reservations": "予約・施術進行",
+                "booking": "電話・店頭・Instagram予約",
+                "customers": "顧客管理・ネイルカルテ",
+                "treatments": "施術カルテ一覧",
+                "designs": "デザインカタログ",
+                "photos": "施術写真（見本）",
+                "followups": "再来店フォロー",
+                "staff": "スタッフ・メニュー管理",
+                "settings": "店舗設定・営業時間",
+                "ipad": "店頭iPad相当（模擬）",
+                "customer": "お客様用 LINE予約（模擬）",
+                "member": "お客様用 予約確認・再予約（模擬）",
+                "system": "SYSTEM CHECK（模擬環境）",
+                "guide": "操作ガイド"
+              },
+              "new": {
+                "cards": [
+                  {
+                    "label": "模擬｜オーナー管理",
+                    "description": "本日の予約・対応状況／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=dashboard",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜予約カレンダー",
+                    "description": "日・週・月の予約を確認／閲覧・画面切替（予約操作は別画面）",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=calendar",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜予約・施術進行",
+                    "description": "来店から施術完了まで／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=reservations",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜電話・店頭・Instagram予約",
+                    "description": "30分単位の予約受付／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=booking",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜顧客管理・ネイルカルテ",
+                    "description": "予約履歴・爪の形・ジェル／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=customers",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜施術カルテ一覧",
+                    "description": "前回施術・カルテ記録／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=treatments",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜デザインカタログ",
+                    "description": "デザイン・公開状態／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=designs",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜施術写真（見本）",
+                    "description": "架空イラストのみ／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=photos",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜再来店フォロー",
+                    "description": "期限到来・対応済み／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=followups",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜スタッフ・メニュー管理",
+                    "description": "担当者・施術メニュー／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=staff",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜店舗設定・営業時間",
+                    "description": "店舗・営業日・受付条件／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=settings",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜店頭iPad相当（模擬）",
+                    "description": "施術進行・カルテ・写真／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=ipad",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜お客様用 LINE予約（模擬）",
+                    "description": "メニュー・担当・30分枠／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=customer",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜お客様用 予約確認・再予約（模擬）",
+                    "description": "予約・来店履歴・変更／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=member",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜SYSTEM CHECK（模擬環境）",
+                    "description": "通信遮断・体験範囲／説明のみ",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=system",
+                    "kind": "description"
+                  },
+                  {
+                    "label": "模擬｜操作ガイド",
+                    "description": "体験の進め方／閲覧・説明",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/nail.html?view=guide",
+                    "kind": "business"
+                  }
+                ]
+              },
+              "old": {
+                "primary": {
+                  "url": "https://dpromstk2000-lab.github.io/liff-nail-reserve/owner.html",
+                  "label": "管理DEMOを開く",
+                  "owner": true
+                },
+                "pin": "1234",
+                "cards_urls": [
+                  "https://dpromstk2000-lab.github.io/liff-nail-reserve/index.html",
+                  "https://dpromstk2000-lab.github.io/liff-nail-reserve/member.html",
+                  "https://dpromstk2000-lab.github.io/liff-nail-reserve/owner-ipad.html"
+                ]
+              }
+            },
+            {
+              "code": "ESTHE",
+              "path": "systems/esthe.html",
+              "demo_path": "r9-sample/esthe.html",
+              "demo_sha": "40c29aa413188bf16695203e2af9312f807d7ab06466489342c9f0ddd74f1a8f",
+              "views": {
+                "dashboard": "オーナー管理",
+                "calendar": "予約カレンダー",
+                "reservations": "予約・施術進行",
+                "customers": "顧客管理・顧客カルテ",
+                "consultation": "事前カウンセリング・同意",
+                "tickets": "回数券管理",
+                "followups": "再来店フォロー",
+                "templates": "フォロー文面（見本）",
+                "staff": "スタッフ・メニュー管理",
+                "settings": "店舗設定・営業時間",
+                "ipad": "店舗iPad相当（模擬）",
+                "staffrole": "スタッフ施術相当（模擬）",
+                "customer": "お客様用 予約・事前カウンセリング（模擬）",
+                "member": "お客様用 予約確認・再予約（模擬）",
+                "system": "SYSTEM CHECK（模擬環境）",
+                "guide": "操作ガイド"
+              },
+              "new": {
+                "cards": [
+                  {
+                    "label": "模擬｜オーナー管理",
+                    "description": "本日の予約・対応状況／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=dashboard",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜予約カレンダー",
+                    "description": "日・週・月の予約を確認／閲覧・画面切替（予約操作は別画面）",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=calendar",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜予約・施術進行",
+                    "description": "来店から施術完了まで／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=reservations",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜顧客管理・顧客カルテ",
+                    "description": "来店履歴・施術後メモ／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=customers",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜事前カウンセリング・同意",
+                    "description": "最新内容・施術前確認／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=consultation",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜回数券管理",
+                    "description": "残回数・利用確認／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=tickets",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜再来店フォロー",
+                    "description": "期限到来・対応済み／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=followups",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜フォロー文面（見本）",
+                    "description": "個別文面確認・送信なし／説明のみ",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=templates",
+                    "kind": "description"
+                  },
+                  {
+                    "label": "模擬｜スタッフ・メニュー管理",
+                    "description": "メニュー・スタッフ・設備の確認／閲覧・説明",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=staff",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜店舗設定・営業時間",
+                    "description": "店舗基本情報・曜日別営業時間の確認／閲覧・説明",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=settings",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜店舗iPad相当（模擬）",
+                    "description": "今日の予約・施術進捗／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=ipad",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜スタッフ施術相当（模擬）",
+                    "description": "本日の担当・施術状況／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=staffrole",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜お客様用 予約・事前カウンセリング（模擬）",
+                    "description": "メニュー・日時・確認／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=customer",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜お客様用 予約確認・再予約（模擬）",
+                    "description": "予約・来店履歴・変更／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=member",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜SYSTEM CHECK（模擬環境）",
+                    "description": "通信遮断・体験範囲／説明のみ",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=system",
+                    "kind": "description"
+                  },
+                  {
+                    "label": "模擬｜操作ガイド",
+                    "description": "体験の進め方／閲覧・説明",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/esthe.html?view=guide",
+                    "kind": "business"
+                  }
+                ]
+              },
+              "old": {
+                "primary": {
+                  "url": "https://dpromstk2000-lab.github.io/dpro-esthe-relax-line-liff/owner.html",
+                  "label": "管理DEMOを開く",
+                  "owner": true
+                },
+                "pin": "1234",
+                "cards_urls": [
+                  "https://dpromstk2000-lab.github.io/dpro-esthe-relax-line-liff/index-brush.html?v=esthe-next-10b",
+                  "https://dpromstk2000-lab.github.io/dpro-esthe-relax-line-liff/member.html",
+                  "https://dpromstk2000-lab.github.io/dpro-esthe-relax-line-liff/staff.html",
+                  "https://dpromstk2000-lab.github.io/dpro-esthe-relax-line-liff/owner-ipad.html"
+                ]
+              }
+            },
+            {
+              "code": "SEITAI",
+              "path": "systems/osteopathic.html",
+              "demo_path": "r9-sample/seitai.html",
+              "demo_sha": "785c45dec883f02cfaff9055344656bb9f422ebf987ea79e34514897a48f58df",
+              "views": {
+                "dashboard": "オーナー管理",
+                "calendar": "予約カレンダー",
+                "reservations": "予約・来院管理",
+                "booking": "電話・店頭予約",
+                "customers": "患者履歴",
+                "tickets": "回数券注意・残回数",
+                "followups": "再来院フォロー",
+                "staff": "スタッフ・メニュー管理",
+                "settings": "店舗設定・営業日",
+                "ipad": "受付iPad相当（模擬）",
+                "staffrole": "スタッフスマホ相当（模擬）",
+                "customer": "患者用 来院予約（模擬）",
+                "member": "患者用 会員ホーム（模擬）",
+                "system": "SYSTEM CHECK（模擬環境）",
+                "guide": "操作ガイド"
+              },
+              "new": {
+                "cards": [
+                  {
+                    "label": "模擬｜オーナー管理",
+                    "description": "本日の予約・対応状況／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=dashboard",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜予約カレンダー",
+                    "description": "日・週・月の予約を確認／閲覧・画面切替（予約操作は別画面）",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=calendar",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜予約・来院管理",
+                    "description": "来院・施術・完了／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=reservations",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜電話・店頭予約",
+                    "description": "予約登録・日程変更／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=booking",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜患者履歴",
+                    "description": "来院・予約・次回来院目安／閲覧・説明",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=customers",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜回数券注意・残回数",
+                    "description": "回数券残数の確認（閲覧）／閲覧・説明",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=tickets",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜再来院フォロー",
+                    "description": "期限・対応済み／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=followups",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜スタッフ・メニュー管理",
+                    "description": "担当者・施術メニュー／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=staff",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜店舗設定・営業日",
+                    "description": "基本情報・営業時間／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=settings",
+                    "kind": "business"
+                  },
+                  {
+                    "label": "模擬｜受付iPad相当（模擬）",
+                    "description": "来院受付・優先リスト／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=ipad",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜スタッフスマホ相当（模擬）",
+                    "description": "担当患者・施術開始・完了／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=staffrole",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜患者用 来院予約（模擬）",
+                    "description": "メニュー・日時・30分枠／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=customer",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜患者用 会員ホーム（模擬）",
+                    "description": "予約・履歴・回数券／模擬操作",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=member",
+                    "kind": "role"
+                  },
+                  {
+                    "label": "模擬｜SYSTEM CHECK（模擬環境）",
+                    "description": "通信遮断・体験範囲／説明のみ",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=system",
+                    "kind": "description"
+                  },
+                  {
+                    "label": "模擬｜操作ガイド",
+                    "description": "体験の進め方／閲覧・説明",
+                    "url": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/r9-sample/seitai.html?view=guide",
+                    "kind": "business"
+                  }
+                ]
+              },
+              "old": {
+                "primary": {
+                  "url": "https://dpromstk2000-lab.github.io/dpro-seitai-line/owner.html",
+                  "label": "管理DEMOを開く",
+                  "owner": true
+                },
+                "pin": "",
+                "cards_urls": [
+                  "https://dpromstk2000-lab.github.io/dpro-seitai-line/index.html",
+                  "https://dpromstk2000-lab.github.io/dpro-seitai-line/owner-ipad.html",
+                  "https://dpromstk2000-lab.github.io/dpro-seitai-line/staff.html",
+                  "https://dpromstk2000-lab.github.io/dpro-seitai-line/member.html"
+                ]
+              }
+            }
+          ]
+        }
+        PLAN
+        cat > /tmp/r9-prepare.py <<'PY_PREP'
+        #!/usr/bin/env python3
+        """R9-E guarded patch generator. No remote access or automatic deployment.
+        Default dry-run prints unified diffs. --write writes ONLY explicitly selected target files after all prechecks.
+        Shared product-guide-data.js is intentionally not modified here.
+        """
+        import argparse, difflib, hashlib, json, re, sys
+        from pathlib import Path
+        MANIFEST = Path(__file__).with_name('PATCH_PLAN.json')
+        def git_blob(data: bytes) -> str:
+            return hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
+        def replace_once(s, old, new):
+            if s.count(old)!=1:
+                raise ValueError(f'expected one anchor, got {s.count(old)}: {old[:120]!r}')
+            return s.replace(old,new,1)
+        def section_range(s, ident):
+            matches=list(re.finditer(r'<section\b[^>]*\bid="'+re.escape(ident)+r'"[^>]*>',s,re.I))
+            if len(matches)!=1: raise ValueError(f'expected one section {ident}, got {len(matches)}')
+            start=matches[0].start(); end=s.index('</section>',matches[0].end())+len('</section>')
+            return start,end
+        def transform(s, ops):
+            for o in ops:
+                if o['operation']=='replace_once': s=replace_once(s,o['before'],o['after'])
+                elif o['operation']=='replace_once_in_section':
+                    a,b=section_range(s,o['section_id']); s=s[:a]+replace_once(s[a:b],o['before'],o['after'])+s[b:]
+                elif o['operation']=='pest_reorder':
+                    a,b=section_range(s,o['section_id']); part=s[a:b]
+                    matches=list(re.finditer(r'<article class="ps-live-row">[\s\S]*?</article>',part))
+                    if len(matches)!=4: raise ValueError(f'expected four PEST preview rows, got {len(matches)}')
+                    rows=[m.group() for m in matches]
+                    for row,expected in zip(rows,['02 / CUSTOMER','01 / OWNER','03 / STAFF','04 / FIELD MAP']):
+                        if expected not in row: raise ValueError(f'missing expected role {expected}')
+                    # Only whitespace may separate the rows; do not lose any existing content.
+                    for x,y in zip(matches,matches[1:]):
+                        if part[x.end():y.start()].strip(): raise ValueError('unexpected content between PEST preview rows')
+                    # close the original preview grid after manager, add cards, reopen grid for remaining role previews.
+                    result=part[:matches[0].start()]+rows[1]+'\n</div>'+o['cards_html']+'<div class="ps-live-grid" style="margin-top:1rem">\n'+'\n'.join([rows[0],rows[2],rows[3]])+part[matches[-1].end():]
+                    s=s[:a]+result+s[b:]
+                else: raise ValueError(f'unknown operation {o["operation"]}')
+            return s
+
+        import os,subprocess,urllib.request,shutil
+        M=json.loads(Path('/tmp/r9-plan.json').read_text()); E=Path('/tmp/r9-evidence'); C=E/'candidate'; A=Path('/tmp/r9-pest-assets'); A.mkdir(exist_ok=True);C.mkdir(exist_ok=True)
+        mode=sys.argv[1]
+        for name,h in M['assets'].items():
+            if mode=='individual': raw=Path(name).read_bytes()
+            else:
+                url='https://raw.githubusercontent.com/dpromstk2000-lab/dpro-pest-env-line/'+M['baseline']+'/'+name
+                with urllib.request.urlopen(url,timeout=25) as r: raw=r.read()
+            assert git_blob(raw)==h, 'Unexpected baseline '+name
+            spec=next((p for p in M['patches'] if p['path']==name),None)
+            if spec: raw=transform(raw.decode(),spec['operations']).encode()
+            (A/name).write_bytes(raw)
+        for p in M['patches']: subprocess.run(['node','--check',str(A/p['path'])],check=True)
+        print('PASS exact pinned PEST assets and DEMO-only patch')
+        PY_PREP
+        cat > /tmp/r9-browser/qa.cjs <<'JS_QA'
+        const {chromium,request}=require('playwright');const fs=require('fs'),path=require('path'),assert=require('node:assert/strict'),crypto=require('crypto');
+        const M=JSON.parse(fs.readFileSync('/tmp/r9-plan.json')),OUT='/tmp/r9-evidence',ROOT=process.env.GITHUB_WORKSPACE,BASE='https://dpromstk2000-lab.github.io/dpro-line-systems-site/',PEST='https://dpromstk2000-lab.github.io/dpro-pest-env-line/',A='/tmp/r9-pest-assets',mode=process.argv[2];
+        const report={groups:{},tests:[],scope:'Read-only public static asset verification; isolated browser replay with network block; no production login/API/LINE writes.'};const save=()=>fs.writeFileSync(OUT+'/STAGE9_QA.json',JSON.stringify(report,null,2));
+        async function check(code,name,fn){try{await fn();report.tests.push({code,name,pass:true});console.log('PASS '+code+' '+name);return true}catch(e){report.tests.push({code,name,pass:false,error:String(e.message).slice(0,500)});console.log('HOLD '+code+' '+name+' '+String(e.message).slice(0,250));return false}finally{save()}}
+        const ext=p=>({'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.jpeg':'image/jpeg','.json':'application/json'}[path.extname(p)]||'application/octet-stream');
+        async function publicExact(api,url,expected){const res=await api.get(url,{timeout:20000,maxRedirects:0});assert.equal(res.status(),200);assert.ok((await res.body()).equals(expected),'public bytes differ '+url)}
+        const routes=[['cases','#r9-demo-cases','案件ボード'],['detail','#detail','Evidence Chain'],['reports','#r9-demo-reports','報告承認']];
+        async function pestDemo(browser,w,c){const ctx=await browser.newContext({viewport:{width:w,height:900},serviceWorkers:'block',permissions:[]});const blocked=[],errors=[];try{await ctx.route('**/*',r=>{const q=r.request(),u=new URL(q.url());if(q.method()==='GET'&&u.href.startsWith(PEST)){const n=decodeURIComponent(u.pathname.slice(new URL(PEST).pathname.length));if(Object.hasOwn(M.assets,n))return r.fulfill({status:200,contentType:ext(n),body:fs.readFileSync(path.join(A,n))})}if(!u.pathname.endsWith('/favicon.ico'))blocked.push(q.method()+' '+u.origin+u.pathname);return r.abort()});const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(c.url,{waitUntil:'domcontentloaded'});const u=new URL(c.url),v=u.searchParams.get('view');assert.equal(u.searchParams.get('demo'),'1');if(v){const target=routes.find(x=>x[0]===v);assert.ok(target);const el=p.locator(target[1]);await el.waitFor();assert.match(await el.innerText(),new RegExp(target[2]));assert.ok(await el.evaluate(e=>{const b=e.getBoundingClientRect();return b.top<innerHeight&&b.bottom>0}),'target not in viewport')}else if(u.pathname.endsWith('/staff.html')){await p.locator('#detail #inspection').waitFor();assert.ok(await p.locator('#inspection').isDisabled());assert.ok(await p.locator('#treatment').isDisabled());assert.match(await p.locator('#app').innerText(),/本日の担当/)}else if(u.pathname.endsWith('/customer.html')){await p.locator('#detail').waitFor();assert.match(await p.locator('#app').innerText(),/ご依頼・ご相談/)}else if(u.pathname.endsWith('/owner-ipad.html')){await p.locator('#app').waitFor();assert.match(await p.locator('#app').innerText(),/捕獲数/)}else{await p.locator('#form').waitFor();assert.match(await p.locator('body').innerText(),/架空データ専用/)}assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow');assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);await p.screenshot({path:OUT+'/PEST-'+w+'-'+(v||u.pathname.split('/').pop())+'.png'});}finally{await ctx.close()}}
+        async function centralUI(browser,row,w,portal,live){const ctx=await browser.newContext({viewport:{width:w,height:900},serviceWorkers:'block'});try{await ctx.route('**/*',r=>{const q=r.request(),u=new URL(q.url());if(q.method()!=='GET'||!u.href.startsWith(BASE))return r.abort();if(live)return r.continue();const rel=decodeURIComponent(u.pathname.slice(new URL(BASE).pathname.length)),disk=path.resolve(ROOT,rel);if(!disk.startsWith(path.resolve(ROOT)+path.sep))return r.abort();let f=path.join(OUT,'candidate',rel);if(!fs.existsSync(f))f=disk;if(!fs.existsSync(f)||!fs.statSync(f).isFile())return r.abort();return r.fulfill({status:200,contentType:ext(f),body:fs.readFileSync(f)});});const p=await ctx.newPage();await p.goto(BASE+(portal?'product-guide.html?code='+row.code+'&view=demo':row.path),{waitUntil:'domcontentloaded'});const selector=portal?'#experience':row.code==='DPRO_PEST_ENV'?'#r9e-dpro-pest-env':'#r9-a-'+row.code.toLowerCase()+'-entry';const block=p.locator(selector);await block.waitFor({timeout:12000});for(const c of row.new.cards){const a=await block.locator('a').evaluateAll((els,u)=>els.filter(e=>e.href===u).map(e=>({visible:!!e.getClientRects().length,target:e.target,text:e.innerText})),new URL(c.url,BASE).href);assert.equal(a.length,1,c.label);assert.ok(a[0].visible&&a[0].target==='_blank'&&a[0].text.includes(c.label),c.label)}assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await block.scrollIntoViewIfNeeded();await p.screenshot({path:OUT+'/'+row.code+'-'+w+(portal?'-portal':'-detail')+'.png'});}finally{await ctx.close()}}
+        async function sample(browser,row,w,key){const ctx=await browser.newContext({viewport:{width:w,height:900},serviceWorkers:'block'});const blocked=[],errors=[];try{const expected=BASE+row.demo_path;await ctx.route('**/*',r=>{const q=r.request(),u=new URL(q.url());if(q.method()==='GET'&&u.origin+u.pathname===expected&&q.resourceType()==='document')return r.fulfill({status:200,contentType:ext(row.demo_path),body:fs.readFileSync(path.join(ROOT,row.demo_path))});if(!u.pathname.endsWith('/favicon.ico'))blocked.push(q.method()+' '+u.origin+u.pathname);return r.abort()});const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(expected+'?view='+encodeURIComponent(key),{waitUntil:'domcontentloaded'});await p.locator('#code').fill('1234');await p.locator('#loginForm button').click();assert.ok(await p.locator('#app').isVisible());assert.equal(await p.locator('#heading').innerText(),row.views[key]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);}finally{await ctx.close()}}
+        (async()=>{const browser=await chromium.launch(),api=await request.newContext();try{if(mode==='central'){for(const row of M.samples){let ok=await check(row.code,'published sample exact bytes',()=>publicExact(api,BASE+row.demo_path,fs.readFileSync(path.join(ROOT,row.demo_path))));for(const w of [1440,390]){for(const key of Object.keys(row.views))ok=(await check(row.code,w+' sample '+key,()=>sample(browser,row,w,key)))&&ok;for(const portal of [false,true])ok=(await check(row.code,w+(portal?' portal':' detail')+' published UI',()=>centralUI(browser,row,w,portal,true)))&&ok}report.groups[row.code]={status:ok?'PASS_PUBLISHED_SUPPLEMENTARY_ONLY':'HOLD',cards:row.new.cards.length};save()}}
+        let pestOK=true;if(mode==='central'){for(const n of Object.keys(M.assets))pestOK=(await check('PEST','published bytes '+n,()=>publicExact(api,PEST+n,fs.readFileSync(path.join(A,n)))))&&pestOK;for(const c of M.cards){const u=new URL(c.url);const n=u.pathname.split('/').pop();pestOK=(await check('PEST','native '+c.label,()=>publicExact(api,c.url,fs.readFileSync(path.join(A,n)))))&&pestOK;}}
+        for(const w of [1440,390])for(const c of M.cards)pestOK=(await check('PEST',w+' '+c.label,()=>pestDemo(browser,w,c)))&&pestOK;
+        if(mode==='central')for(const w of [1440,390])for(const portal of [false,true])pestOK=(await check('PEST',w+(portal?' portal':' detail')+' candidate UI',()=>centralUI(browser,{code:'DPRO_PEST_ENV',path:M.central.path,new:{cards:M.cards}},w,portal,false)))&&pestOK;
+        report.groups.PEST={status:pestOK?'PASS_READY':'HOLD',cards:7,scope:'3 same-page positions, 4 role screens; browser-local data only; no production operation'};save();console.log(JSON.stringify(report.groups));if(!pestOK||Object.values(report.groups).some(x=>x.status==='HOLD'))process.exitCode=1;
+        }finally{await api.dispose();await browser.close();save()}})().catch(e=>{console.error(e);save();process.exitCode=1});
+        JS_QA
+        cat > /tmp/r9-commit.py <<'PY_COMMIT'
+        import json,shutil,subprocess
+        from pathlib import Path
+        m=json.loads(Path('/tmp/r9-plan.json').read_text());q=json.loads(Path('/tmp/r9-evidence/STAGE9_QA.json').read_text());assert q['groups']['PEST']['status']=='PASS_READY';files=[p['path'] for p in m['patches']];
+        for p in files: shutil.copyfile('/tmp/r9-pest-assets/'+p,p)
+        assert sorted(files)==sorted(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines());subprocess.run(['git','add','--',*files],check=True)
+        PY_COMMIT
+        python /tmp/r9-prepare.py individual
+        node --check /tmp/r9-browser/qa.cjs
+    - name: Install browser runner
+      working-directory: /tmp/r9-browser
+      run: |
+        printf '{"name":"r9-qa","private":true,"version":"1.0.0"}' > package.json
+        npm install --no-save --package-lock=false playwright@1.55.0
+        npx playwright install --with-deps chromium
+    - name: Read-only isolated direct route and published UI QA
+      working-directory: /tmp/r9-browser
+      run: node qa.cjs individual
+    - name: Commit only validated scoped changes
+      shell: bash
+      run: |
+        set -euo pipefail
+        python /tmp/r9-commit.py
+        git diff --cached --check
+        git config user.name github-actions[bot]
+        git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+        git commit -m "DPRO R9: PEST demo-only direct positions and disabled unavailable saves"
+        git push origin HEAD:main
+        git rev-parse HEAD | tee /tmp/r9-evidence/commit.txt
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: DPRO_R9_STAGE9_INDIVIDUAL_EVIDENCE
+        path: /tmp/r9-evidence/
+        if-no-files-found: warn
+        retention-days: 30

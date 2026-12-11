@@ -1,0 +1,408 @@
+name: PEST ENV R2D staff and closure isolated QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [pest-r13c-qa]
+    paths:
+      - '.github/workflows/pest-rebrush-r2d-staff-closure-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1e8ecf16746f81d5ae60d01b2c2d223d9d16436f
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify baseline and unpack R2D candidate (temporary checkout only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 1e8ecf16746f81d5ae60d01b2c2d223d9d16436f
+          mkdir -p /tmp/pest-r13-evidence
+          test "$(git hash-object owner.html)" = b388e4e89b0aad7acd28e13e336a5a692c402276
+          test "$(git hash-object pest-admin-core.js)" = c95881ae4de27b89495688c8c2f8008201f5ad17
+          test "$(git hash-object pest-admin-ui.js)" = f056309c797e6fe8ffec0cd0b6eca21f8893fa5c
+          base64 -d > /tmp/pest-r2d-payload.zip <<'PAYLOAD'
+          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
+          cHlQSwUGAAAAAAUABQAlAQAAlDgAAAAA
+          PAYLOAD
+          echo '4c0d39546e87cf02af2c973e287ab72d6f73782000e243323658fadaf79cfc2d  /tmp/pest-r2d-payload.zip' | sha256sum -c -
+          unzip -o /tmp/pest-r2d-payload.zip
+          for f in pest-admin-core.js pest-admin-ui.js r13c-owner-layout.js r13c-data.js; do node --check "$f"; done
+          git diff --stat | tee /tmp/pest-r13-evidence/DIFF.txt
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install isolated browser QA dependencies
+        run: |
+          python -m pip install playwright pymupdf
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Test receipt submission, conversion, navigation and reload in isolated browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m http.server 8766 --bind 127.0.0.1 >/tmp/pest-r13-evidence/receipt-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8766/owner.html >/dev/null && break; sleep 1; done
+          cat >/tmp/pest-r2c-receipt.py <<'PYTEST'
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright,expect
+          from urllib.parse import urlsplit
+          import mimetypes,json
+          outside=[];errors=[];res=[]
+          with sync_playwright() as p:
+           b=p.chromium.launch(headless=True,args=['--no-sandbox'])
+           for w,h in [(1440,900),(390,700),(320,640)]:
+            c=b.new_context(viewport={'width':w,'height':h},timezone_id='Asia/Tokyo')
+            def route(r):
+             if r.request.url.startswith('http://127.0.0.1:8766/') and r.request.method=='GET':r.continue_()
+             else:outside.append(r.request.url);r.abort()
+            c.route('**/*',route);pg=c.new_page();pg.on('pageerror',lambda e:errors.append(str(e)));pg.set_default_timeout(5000)
+            try:
+             pg.goto('http://127.0.0.1:8766/inquiry.html?demo=1');pg.locator('[name=customer_name]').fill('架空QA顧客');pg.locator('[name=symptom]').fill('架空QA新規相談');pg.locator('input[type=checkbox]').check();pg.locator('#submit').click();expect(pg.locator('#msg')).to_contain_text('DEMO受付完了');pg.get_by_text('管理者の受付BOXで確認').click();expect(pg.locator('#pest-admin-panel h2')).to_have_text('受付BOX');expect(pg.locator('#pest-admin-panel')).to_contain_text('架空QA新規相談');pg.locator('[data-admin-action=receiptEdit]').click();pg.locator('[name=property_name]').fill('架空QA現場');pg.locator('[data-admin-form=receipt] button[type=submit]').click();expect(pg.locator('[role=status]')).to_contain_text('保存済み');expect(pg.locator('#pest-admin-panel')).to_contain_text('案件化済み');expect(pg.locator('[data-admin-action=receiptEdit]')).to_have_count(0)
+             def jump(k):
+              if w<=700 and pg.locator('#owner-menu-toggle').get_attribute('aria-expanded')=='false':pg.locator('#owner-menu-toggle').click()
+              pg.locator('[data-owner-jump='+k+']').click()
+             jump('customers');expect(pg.locator('#pest-admin-panel')).to_contain_text('架空QA顧客');jump('properties');expect(pg.locator('#pest-admin-panel')).to_contain_text('架空QA現場');jump('cases');expect(pg.locator('#r9-demo-cases')).to_contain_text('架空QA新規相談');expect(pg.locator('#pest-admin-panel')).to_be_hidden();pg.reload();expect(pg.locator('#r9-demo-cases')).to_contain_text('架空QA新規相談');jump('receiptDemo');expect(pg.locator('#pest-admin-panel')).to_contain_text('案件化済み');expect(pg.locator('[data-r13-entry]')).to_have_count(1);expect(pg.locator('[data-r13-entry]')).to_be_visible();state=pg.evaluate('JSON.parse(localStorage.getItem("dpro_pest_env_demo_v1"))');assert len(state['adminInquiries'])==1 and len(state['cases'])==3
+             pg.goto('http://127.0.0.1:8766/owner.html');expect(pg.locator('#login-form')).to_be_visible();expect(pg.locator('[data-owner-jump=receiptDemo]')).to_have_count(0);expect(pg.locator('#pest-admin-panel')).to_be_hidden();res.append({'width':w,'result':'PASS'})
+            except Exception as e:res.append({'width':w,'result':'FAIL','error':str(e)[:1000]})
+            c.close()
+           b.close()
+          report=json.dumps({'results':res,'outside':outside,'errors':errors},ensure_ascii=False,indent=2);print(report);Path('/tmp/pest-r13-evidence/receipt-results.json').write_text(report);assert all(x['result']=='PASS' for x in res) and not outside and not errors
+          PYTEST
+          python /tmp/pest-r2c-receipt.py
+      - name: Test new staff and closure rules in isolated browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          node qa-r2d.cjs | tee /tmp/pest-r13-evidence/r2d-logic.txt
+          python -m http.server 8767 --bind 127.0.0.1 >/tmp/pest-r13-evidence/r2d-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8767/owner.html >/dev/null && break; sleep 1; done
+          PEST_QA_REPORT=/tmp/pest-r13-evidence/r2d-browser.json python qa-r2d.py
+      - name: Verify source and frozen production files
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p /tmp/pest-r13-evidence
+          git rev-parse HEAD | tee /tmp/pest-r13-evidence/COMMIT.txt
+          for f in ui.js config.js demo-core.js owner-app.js staff-app.js customer-app.js owner-ipad-app.js tutorial.html guide-center.html lp.html product-site.html a4-flyer.html; do
+            test "$(git hash-object "$f")" = "$(git rev-parse d9eb0d1d4b5887327148a793280a9c63d96ba9c5:"$f")" || { echo "Frozen file changed: $f"; exit 1; }
+          done
+          for f in r13c-*.js; do node --check "$f"; done
+      - name: Test real browser without external or mutation requests
+        shell: bash
+        run: |
+          set -eu
+          python -m http.server 8765 --bind 127.0.0.1 >/tmp/pest-r13-evidence/http.log 2>&1 &
+          trap 'kill $! || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/owner.html >/dev/null && break; sleep 1; done
+          cat > /tmp/pest-r13-test.py <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          import json, traceback, fitz
+          base='http://127.0.0.1:8765/'
+          out=Path('/tmp/pest-r13-evidence');out.mkdir(exist_ok=True); results=[]; errors=[]; outside=[]
+          roles={'owner':'owner.html?demo=1','staff':'staff.html?demo=1&staff=a','ipad':'owner-ipad.html?demo=1','customer':'customer.html?demo=1','inquiry':'inquiry.html?demo=1'}
+          with sync_playwright() as p:
+           b=p.chromium.launch(headless=True,args=['--no-sandbox'])
+           for w in (1440,768,390,320):
+            c=b.new_context(viewport={'width':w,'height':900 if w>=768 else 700},has_touch=w<768)
+            c.route('**/*',lambda route:route.continue_() if route.request.url.startswith(base) and route.request.method=='GET' else (outside.append(route.request.method+' '+route.request.url),route.abort()))
+            for role,path in roles.items():
+             page=c.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
+             page.set_default_timeout(8000)
+             try:
+              page.goto(base+path);page.wait_for_selector('[data-r13-entry]');assert page.locator('[data-r13-entry]').count()==1;assert page.locator('main [data-r13-entry],main .r13-card').count()==0
+              assert page.locator('.topbar a[href^="guide-center"],.topbar a[href^="tutorial.html"]').count()==0
+              if role=='owner':
+               assert page.locator('#nav .nav').evaluate('(n)=>n.lastElementChild.matches("[data-r13-entry]")')
+               assert page.locator('#owner-dashboard-title h1').inner_text()=='ダッシュボード'
+               if w>=768:
+                side=page.locator('.topbar').bounding_box();body=page.locator('#app').bounding_box();entry=page.locator('[data-r13-entry]').bounding_box()
+                assert side['x']==0 and body['x']>=side['width'] and entry['y']+entry['height']>=side['height']-25, (side,body,entry)
+               else:page.locator('#owner-menu-toggle').click()
+               assert page.locator('[data-owner-jump=inquiries]').is_hidden() # Legacy live receipt entry stays hidden in DEMO; receiptDemo is tested separately
+               for key,selector in [('cases','#r9-demo-cases'),('detail','#detail'),('reports','#r9-demo-reports'),('dashboard','#owner-dashboard-title')]:
+                if w<768 and page.locator('#owner-menu-toggle').get_attribute('aria-expanded')=='false':page.locator('#owner-menu-toggle').click()
+                page.locator('[data-owner-jump='+key+']').click()
+                assert page.locator('[data-owner-jump='+key+']').get_attribute('aria-current')=='location'
+                assert page.locator(selector).evaluate('(e)=>{const r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}')
+               assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+               page.screenshot(path=str(out/f'owner-layout-{w}.png'))
+              page.locator('[data-r13-entry]').click();assert page.locator('dialog[open] .r13-card').count()==3
+              if role=='owner' and w in (1440,320):page.screenshot(path=str(out/f'popup-{w}.png'))
+              cols=page.locator('.r13-cards').evaluate('(e)=>getComputedStyle(e).gridTemplateColumns.split(" ").length');assert cols==(3 if w>=768 else 1),cols
+              page.keyboard.press('Escape');assert not page.locator('dialog').is_visible()
+              page.locator('[data-r13-entry]').click()
+              with page.expect_popup() as pp:page.locator('.r13-blue').click()
+              gp=pp.value;gp.wait_for_selector('#role-title');assert 'role='+role in gp.url;assert gp.locator(f'[data-role="{role}"]').get_attribute('aria-pressed')=='true';
+              if w>=768:
+               for i in range(gp.locator('#toc button').count()):gp.locator('#toc button').nth(i).click();assert gp.locator('#content h2').inner_text()
+              else:
+               for i in range(gp.locator('#select option').count()):gp.locator('#select').select_option(str(i));assert gp.locator('#content h2').inner_text()
+              gp.close()
+              page.locator('[data-r13-entry]').click()
+              with page.expect_popup() as pp:page.locator('.r13-yellow').click()
+              pr=pp.value;pr.wait_for_selector('#role-title');assert pr.locator(f'[data-role="{role}"]').get_attribute('aria-pressed')=='true';pr.close()
+              page.locator('[data-r13-entry]').click();state=page.evaluate('localStorage.getItem("dpro_pest_env_demo_v1")');before=page.evaluate('scrollY');page.locator('[data-tour]').click();page.wait_for_selector('.r13-tour:visible');n=0; overlaps=[]
+              while page.locator('.r13-tour').is_visible() and n<30:
+               assert page.locator('[data-next]').is_enabled(),page.locator('.r13-tour p').inner_text()
+               page.wait_for_timeout(60)
+               if n==0:
+                handle=page.locator('.r13-drag').bounding_box();x=handle['x']+handle['width']/2;y=handle['y']+handle['height']/2
+                if w>=768:
+                 page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+30,y+25,steps=4);page.mouse.up()
+                else:
+                 cdp=c.new_cdp_session(page);cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]});cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':min(w-5,x+25),'y':y+20}]});cdp.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]});cdp.detach()
+                page.wait_for_timeout(40)
+               rr=page.locator('.r13-mark').bounding_box();tr=page.locator('.r13-tour').bounding_box();ov=max(0,min(rr['x']+rr['width'],tr['x']+tr['width'])-max(rr['x'],tr['x']))*max(0,min(rr['y']+rr['height'],tr['y']+tr['height'])-max(rr['y'],tr['y']));overlaps.append(round(ov))
+               if role=='owner' and w==320 and n==0:page.screenshot(path=str(out/'tour-320.png'))
+               page.locator('[data-next]').click();n+=1
+              assert page.evaluate('localStorage.getItem("dpro_pest_env_demo_v1")')==state
+              assert not page.locator('.r13-tour').is_visible();assert abs(page.evaluate('scrollY')-before)<=2
+              assert max(overlaps)==0,overlaps
+              results.append({'role':role,'width':w,'steps':n,'result':'PASS'})
+             except Exception as e:results.append({'role':role,'width':w,'result':'FAIL','error':str(e)})
+             finally:page.close()
+            c.close()
+           c=b.new_context(viewport={'width':1440,'height':900});c.route('**/*',lambda route:route.continue_() if route.request.url.startswith(base) and route.request.method=='GET' else (outside.append(route.request.method+' '+route.request.url),route.abort()));pdfs=[]
+           for role in roles:
+            for mode in ('quick','detail'):
+             # Trace every invocation from before the page scripts run. No counter reset.
+             page=c.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
+             page.add_init_script("""window.__printTrace=[];window.print=function(){window.__printTrace.push({stack:new Error().stack,active:document.activeElement?.id||''});};""")
+             page.goto(base+'r13c-print.html?role='+role);page.wait_for_selector('#content article')
+             initial_trace=page.evaluate('window.__printTrace.slice()')
+             # Always change to the other format first, then to the requested format.
+             page.locator('#r13c-format').select_option('detail' if mode=='quick' else 'quick')
+             page.locator('#r13c-format').select_option(mode)
+             assert page.locator('#r13c-format').input_value()==mode
+             assert ('A4・1枚' if mode=='quick' else '全業務') in page.locator('#content h2').inner_text()
+             mode_trace=page.evaluate('window.__printTrace.slice()');mode_calls=len(mode_trace)
+             page.locator('#r13c-print-now').click()
+             full_trace=page.evaluate('window.__printTrace.slice()');button_calls=len(full_trace)-mode_calls
+             trace_ok=not initial_trace and not mode_trace and button_calls==1 and 'printManual' in full_trace[-1]['stack'] and full_trace[-1]['active']=='r13c-print-now'
+             page.close()
+             # PDF capture on a separate page, with the same format selection.
+             page=c.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
+             page.goto(base+'r13c-print.html?role='+role);page.wait_for_selector('#content article');page.locator('#r13c-format').select_option(mode)
+             path=out/f'{role}-{mode}.pdf';page.pdf(path=str(path),prefer_css_page_size=True);d=fitz.open(path)
+             pdfs.append({'role':role,'mode':mode,'pages':len(d),'size':[round(d[0].rect.width,1),round(d[0].rect.height,1)],'mode_print_calls':mode_calls,'print_calls':button_calls,'initial_trace':initial_trace,'mode_trace':mode_trace,'full_trace':full_trace,'trace_ok':trace_ok,'headings':page.locator('#content h3').count(),'blank_pages':sum(not pg.get_text().strip() for pg in d),'heading_text_match':all(''.join(h.split()) in ''.join(''.join(pg.get_text() for pg in d).split()) for h in page.locator('#content h3').all_inner_texts())});d.close();page.close()
+           c.close()
+           b.close()
+          print(json.dumps({'browser':results,'pdfs':pdfs,'external_requests':outside,'page_errors':errors},ensure_ascii=False,indent=2));(out/'results.json').write_text(json.dumps({'browser':results,'pdfs':pdfs,'external_requests':outside,'page_errors':errors},ensure_ascii=False,indent=2))
+          
+          assert len(results)==20 and all(r["result"]=="PASS" for r in results), "Browser QA failures"
+          assert not outside and not errors, "External requests or JS errors"
+          assert len(pdfs)==10 and all((r["mode"]!="quick" or r["pages"]==1) and not r["blank_pages"] and r["heading_text_match"] and abs(r["size"][0]-595)<2 and abs(r["size"][1]-842)<2 and r["mode_print_calls"]==0 and r["print_calls"]==1 and r["trace_ok"] for r in pdfs), "PDF QA failures"
+          PY
+          python /tmp/pest-r13-test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pest-r2d-isolated-evidence
+          path: /tmp/pest-r13-evidence

@@ -104,25 +104,33 @@ jobs:
            c=b.new_context(viewport={'width':1440,'height':900});c.route('**/*',lambda route:route.continue_() if route.request.url.startswith(base) and route.request.method=='GET' else (outside.append(route.request.method+' '+route.request.url),route.abort()));pdfs=[]
            for role in roles:
             for mode in ('quick','detail'):
-             # Count only real user-click handler calls, in a page that never invokes page.pdf().
+             # Trace every invocation from before the page scripts run. No counter reset.
              page=c.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
+             page.add_init_script("""window.__printTrace=[];window.print=function(){window.__printTrace.push({stack:new Error().stack,active:document.activeElement?.id||''});};""")
              page.goto(base+'r13c-print.html?role='+role);page.wait_for_selector('#content article')
-             page.evaluate('window.__prints=0;window.print=()=>{window.__prints++;}')
-             page.locator('[data-mode='+mode+']').click();mode_calls=page.evaluate('window.__prints')
-             page.locator('#print').click();button_calls=page.evaluate('window.__prints')-mode_calls
+             initial_trace=page.evaluate('window.__printTrace.slice()')
+             # Always change to the other format first, then to the requested format.
+             page.locator('#r13c-format').select_option('detail' if mode=='quick' else 'quick')
+             page.locator('#r13c-format').select_option(mode)
+             assert page.locator('#r13c-format').input_value()==mode
+             assert ('A4・1枚' if mode=='quick' else '全業務') in page.locator('#content h2').inner_text()
+             mode_trace=page.evaluate('window.__printTrace.slice()');mode_calls=len(mode_trace)
+             page.locator('#r13c-print-now').click()
+             full_trace=page.evaluate('window.__printTrace.slice()');button_calls=len(full_trace)-mode_calls
+             trace_ok=not initial_trace and not mode_trace and button_calls==1 and 'printManual' in full_trace[-1]['stack'] and full_trace[-1]['active']=='r13c-print-now'
              page.close()
-             # PDF capture is a separate browser page and is not part of click counting.
+             # PDF capture on a separate page, with the same format selection.
              page=c.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
-             page.goto(base+'r13c-print.html?role='+role);page.wait_for_selector('#content article');page.locator('[data-mode='+mode+']').click()
+             page.goto(base+'r13c-print.html?role='+role);page.wait_for_selector('#content article');page.locator('#r13c-format').select_option(mode)
              path=out/f'{role}-{mode}.pdf';page.pdf(path=str(path),prefer_css_page_size=True);d=fitz.open(path)
-             pdfs.append({'role':role,'mode':mode,'pages':len(d),'size':[round(d[0].rect.width,1),round(d[0].rect.height,1)],'mode_print_calls':mode_calls,'print_calls':button_calls,'headings':page.locator('#content h3').count(),'blank_pages':sum(not pg.get_text().strip() for pg in d),'heading_text_match':all(''.join(h.split()) in ''.join(''.join(pg.get_text() for pg in d).split()) for h in page.locator('#content h3').all_inner_texts())});d.close();page.close()
+             pdfs.append({'role':role,'mode':mode,'pages':len(d),'size':[round(d[0].rect.width,1),round(d[0].rect.height,1)],'mode_print_calls':mode_calls,'print_calls':button_calls,'initial_trace':initial_trace,'mode_trace':mode_trace,'full_trace':full_trace,'trace_ok':trace_ok,'headings':page.locator('#content h3').count(),'blank_pages':sum(not pg.get_text().strip() for pg in d),'heading_text_match':all(''.join(h.split()) in ''.join(''.join(pg.get_text() for pg in d).split()) for h in page.locator('#content h3').all_inner_texts())});d.close();page.close()
            c.close()
            b.close()
           print(json.dumps({'browser':results,'pdfs':pdfs,'external_requests':outside,'page_errors':errors},ensure_ascii=False,indent=2));(out/'results.json').write_text(json.dumps({'browser':results,'pdfs':pdfs,'external_requests':outside,'page_errors':errors},ensure_ascii=False,indent=2))
           
           assert len(results)==20 and all(r["result"]=="PASS" for r in results), "Browser QA failures"
           assert not outside and not errors, "External requests or JS errors"
-          assert len(pdfs)==10 and all((r["mode"]!="quick" or r["pages"]==1) and not r["blank_pages"] and r["heading_text_match"] and abs(r["size"][0]-595)<2 and abs(r["size"][1]-842)<2 and r["mode_print_calls"]==0 and r["print_calls"]==1 for r in pdfs), "PDF QA failures"
+          assert len(pdfs)==10 and all((r["mode"]!="quick" or r["pages"]==1) and not r["blank_pages"] and r["heading_text_match"] and abs(r["size"][0]-595)<2 and abs(r["size"][1]-842)<2 and r["mode_print_calls"]==0 and r["print_calls"]==1 and r["trace_ok"] for r in pdfs), "PDF QA failures"
           PY
           python /tmp/pest-r13-test.py
       - uses: actions/upload-artifact@v4

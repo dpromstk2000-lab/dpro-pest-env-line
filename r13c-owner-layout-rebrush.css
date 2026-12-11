@@ -37,3 +37,16 @@
 .pest-admin-panel .admin-form .row{grid-column:1/-1;}
 .pest-admin-panel .admin-alert{margin:12px 0;padding:10px;background:#fff4d9;border:1px solid #e8cf8d;border-radius:8px;}
 @media(max-width:700px){.pest-admin-panel .calendar{gap:2px;}.pest-admin-panel .cal-day{min-height:64px;padding:3px;font-size:12px;}.pest-admin-panel .cal-event{font-size:10px;padding:2px;}.pest-admin-panel .admin-form{grid-template-columns:1fr;}}
+
+/* R2B: show one selected work area. Preserve all legacy controls in the DOM;
+   temporarily reveal them during the existing read-only guided tour. */
+body.pest-owner[data-owner-ready="true"][data-owner-screen-type="admin"]:not(:has(.r13-tour:not([hidden]))) #app>section{display:none;}
+body.pest-owner[data-owner-ready="true"][data-owner-screen-type="admin"] #app.container{min-height:1px;}
+body.pest-owner[data-owner-ready="true"]:is([data-owner-screen="cases"],[data-owner-screen="detail"]):not(:has(.r13-tour:not([hidden]))) #app>section:not([data-owner-section="cases"]):not([data-owner-section="detail"]){display:none;}
+body.pest-owner[data-owner-ready="true"][data-owner-screen="reports"]:not(:has(.r13-tour:not([hidden]))) #app>section:not([data-owner-section="reports"]){display:none;}
+body.pest-owner[data-owner-ready="true"]:is([data-owner-screen="inquiries"],[data-owner-screen="inquiryDetail"]):not(:has(.r13-tour:not([hidden]))) #app>section:not([data-owner-section="inquiries"]):not([data-owner-section="inquiryDetail"]){display:none;}
+body.pest-owner:has(.r13-tour:not([hidden])) #pest-admin-panel{display:none!important;}
+.pest-owner .pest-admin-panel .admin-kpi{font-size:30px;}
+.pest-owner .pest-admin-panel .admin-table th,.pest-owner .pest-admin-panel .admin-table td{font-size:15px;}
+.pest-owner .pest-admin-panel .admin-form input,.pest-owner .pest-admin-panel .admin-form select{min-height:44px;font-size:16px;}
+@media(min-width:1100px){.pest-owner .pest-admin-panel .grid{grid-template-columns:repeat(3,minmax(0,1fr));}}

@@ -65,6 +65,21 @@ jobs:
              try:
               page.goto(base+path);page.wait_for_selector('[data-r13-entry]');assert page.locator('[data-r13-entry]').count()==1;assert page.locator('main [data-r13-entry],main .r13-card').count()==0
               assert page.locator('.topbar a[href^="guide-center"],.topbar a[href^="tutorial.html"]').count()==0
+              if role=='owner':
+               assert page.locator('#nav .nav').evaluate('(n)=>n.lastElementChild.matches("[data-r13-entry]")')
+               assert page.locator('#owner-dashboard-title h1').inner_text()=='ダッシュボード'
+               if w>=768:
+                side=page.locator('.topbar').bounding_box();body=page.locator('#app').bounding_box();entry=page.locator('[data-r13-entry]').bounding_box()
+                assert side['x']==0 and body['x']>=side['width'] and entry['y']+entry['height']>=side['height']-25, (side,body,entry)
+               else:page.locator('#owner-menu-toggle').click()
+               assert page.locator('[data-owner-jump=inquiries]').is_hidden() # DEMO does not implement receipt conversion
+               for key,selector in [('cases','#r9-demo-cases'),('detail','#detail'),('reports','#r9-demo-reports'),('dashboard','#owner-dashboard-title')]:
+                if w<768 and page.locator('#owner-menu-toggle').get_attribute('aria-expanded')=='false':page.locator('#owner-menu-toggle').click()
+                page.locator('[data-owner-jump='+key+']').click()
+                assert page.locator('[data-owner-jump='+key+']').get_attribute('aria-current')=='location'
+                assert page.locator(selector).evaluate('(e)=>{const r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}')
+               assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+               page.screenshot(path=str(out/f'owner-layout-{w}.png'))
               page.locator('[data-r13-entry]').click();assert page.locator('dialog[open] .r13-card').count()==3
               if role=='owner' and w in (1440,320):page.screenshot(path=str(out/f'popup-{w}.png'))
               cols=page.locator('.r13-cards').evaluate('(e)=>getComputedStyle(e).gridTemplateColumns.split(" ").length');assert cols==(3 if w>=768 else 1),cols

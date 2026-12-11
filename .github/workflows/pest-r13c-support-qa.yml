@@ -1,0 +1,121 @@
+name: PEST R13C isolated support QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [pest-r13c-qa, main]
+    paths:
+      - 'r13c-*'
+      - 'owner.html'
+      - 'owner-ipad.html'
+      - 'staff.html'
+      - 'customer.html'
+      - 'inquiry.html'
+      - '.github/workflows/pest-r13c-support-qa.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install isolated browser QA dependencies
+        run: |
+          python -m pip install playwright pymupdf
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Verify source and frozen production files
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p /tmp/pest-r13-evidence
+          git rev-parse HEAD | tee /tmp/pest-r13-evidence/COMMIT.txt
+          for f in ui.js config.js demo-core.js owner-app.js staff-app.js customer-app.js owner-ipad-app.js tutorial.html guide-center.html lp.html product-site.html a4-flyer.html; do
+            test "$(git hash-object "$f")" = "$(git rev-parse d9eb0d1d4b5887327148a793280a9c63d96ba9c5:"$f")" || { echo "Frozen file changed: $f"; exit 1; }
+          done
+          for f in r13c-*.js; do node --check "$f"; done
+      - name: Test real browser without external or mutation requests
+        shell: bash
+        run: |
+          set -eu
+          python -m http.server 8765 --bind 127.0.0.1 >/tmp/pest-r13-evidence/http.log 2>&1 &
+          trap 'kill $! || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/owner.html >/dev/null && break; sleep 1; done
+          cat > /tmp/pest-r13-test.py <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          import json, traceback, fitz
+          base='http://127.0.0.1:8765/'
+          out=Path('/tmp/pest-r13-evidence');out.mkdir(exist_ok=True); results=[]; errors=[]; outside=[]
+          roles={'owner':'owner.html?demo=1','staff':'staff.html?demo=1&staff=a','ipad':'owner-ipad.html?demo=1','customer':'customer.html?demo=1','inquiry':'inquiry.html?demo=1'}
+          with sync_playwright() as p:
+           b=p.chromium.launch(headless=True,args=['--no-sandbox'])
+           for w in (1440,768,390,320):
+            c=b.new_context(viewport={'width':w,'height':900 if w>=768 else 700},has_touch=w<768)
+            c.route('**/*',lambda route:route.continue_() if route.request.url.startswith(base) and route.request.method=='GET' else (outside.append(route.request.method+' '+route.request.url),route.abort()))
+            for role,path in roles.items():
+             page=c.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
+             page.set_default_timeout(8000)
+             try:
+              page.goto(base+path);page.wait_for_selector('[data-r13-entry]');assert page.locator('[data-r13-entry]').count()==1;assert page.locator('main [data-r13-entry],main .r13-card').count()==0
+              assert page.locator('.topbar a[href^="guide-center"],.topbar a[href^="tutorial.html"]').count()==0
+              page.locator('[data-r13-entry]').click();assert page.locator('dialog[open] .r13-card').count()==3
+              if role=='owner' and w in (1440,320):page.screenshot(path=str(out/f'popup-{w}.png'))
+              cols=page.locator('.r13-cards').evaluate('(e)=>getComputedStyle(e).gridTemplateColumns.split(" ").length');assert cols==(3 if w>=768 else 1),cols
+              page.keyboard.press('Escape');assert not page.locator('dialog').is_visible()
+              page.locator('[data-r13-entry]').click()
+              with page.expect_popup() as pp:page.locator('.r13-blue').click()
+              gp=pp.value;gp.wait_for_selector('#role-title');assert 'role='+role in gp.url;assert gp.locator(f'[data-role="{role}"]').get_attribute('aria-pressed')=='true';
+              if w>=768:
+               for i in range(gp.locator('#toc button').count()):gp.locator('#toc button').nth(i).click();assert gp.locator('#content h2').inner_text()
+              else:
+               for i in range(gp.locator('#select option').count()):gp.locator('#select').select_option(str(i));assert gp.locator('#content h2').inner_text()
+              gp.close()
+              page.locator('[data-r13-entry]').click()
+              with page.expect_popup() as pp:page.locator('.r13-yellow').click()
+              pr=pp.value;pr.wait_for_selector('#role-title');assert pr.locator(f'[data-role="{role}"]').get_attribute('aria-pressed')=='true';pr.close()
+              page.locator('[data-r13-entry]').click();state=page.evaluate('localStorage.getItem("dpro_pest_env_demo_v1")');before=page.evaluate('scrollY');page.locator('[data-tour]').click();page.wait_for_selector('.r13-tour:visible');n=0; overlaps=[]
+              while page.locator('.r13-tour').is_visible() and n<30:
+               assert page.locator('[data-next]').is_enabled(),page.locator('.r13-tour p').inner_text()
+               page.wait_for_timeout(60)
+               if n==0:
+                handle=page.locator('.r13-drag').bounding_box();x=handle['x']+handle['width']/2;y=handle['y']+handle['height']/2
+                if w>=768:
+                 page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+30,y+25,steps=4);page.mouse.up()
+                else:
+                 cdp=c.new_cdp_session(page);cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]});cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':min(w-5,x+25),'y':y+20}]});cdp.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]});cdp.detach()
+                page.wait_for_timeout(40)
+               rr=page.locator('.r13-mark').bounding_box();tr=page.locator('.r13-tour').bounding_box();ov=max(0,min(rr['x']+rr['width'],tr['x']+tr['width'])-max(rr['x'],tr['x']))*max(0,min(rr['y']+rr['height'],tr['y']+tr['height'])-max(rr['y'],tr['y']));overlaps.append(round(ov))
+               if role=='owner' and w==320 and n==0:page.screenshot(path=str(out/'tour-320.png'))
+               page.locator('[data-next]').click();n+=1
+              assert page.evaluate('localStorage.getItem("dpro_pest_env_demo_v1")')==state
+              assert not page.locator('.r13-tour').is_visible();assert abs(page.evaluate('scrollY')-before)<=2
+              assert max(overlaps)==0,overlaps
+              results.append({'role':role,'width':w,'steps':n,'result':'PASS'})
+             except Exception as e:results.append({'role':role,'width':w,'result':'FAIL','error':str(e)})
+             finally:page.close()
+            c.close()
+           c=b.new_context(viewport={'width':1440,'height':900});c.route('**/*',lambda route:route.continue_() if route.request.url.startswith(base) else route.abort());page=c.new_page();pdfs=[]
+           for role in roles:
+            page.goto(base+'r13c-print.html?role='+role);page.wait_for_selector('#content article');page.evaluate('window.__prints=0;window.print=()=>window.__prints++');
+            for mode in ('quick','detail'):
+             page.locator('[data-mode='+mode+']').click();page.locator('#print').click();path=out/f'{role}-{mode}.pdf';page.pdf(path=str(path),prefer_css_page_size=True);d=fitz.open(path);pdfs.append({'role':role,'mode':mode,'pages':len(d),'size':[round(d[0].rect.width,1),round(d[0].rect.height,1)],'print_calls':page.evaluate('window.__prints'),'headings':page.locator('#content h3').count(),'blank_pages':sum(not pg.get_text().strip() for pg in d), 'heading_text_match':all(''.join(h.split()) in ''.join(''.join(pg.get_text() for pg in d).split()) for h in page.locator('#content h3').all_inner_texts())});d.close()
+           b.close()
+          print(json.dumps({'browser':results,'pdfs':pdfs,'external_requests':outside,'page_errors':errors},ensure_ascii=False,indent=2));(out/'results.json').write_text(json.dumps({'browser':results,'pdfs':pdfs,'external_requests':outside,'page_errors':errors},ensure_ascii=False,indent=2))
+          
+          assert len(results)==20 and all(r["result"]=="PASS" for r in results), "Browser QA failures"
+          assert not outside and not errors, "External requests or JS errors"
+          assert len(pdfs)==10 and all((r["mode"]!="quick" or r["pages"]==1) and not r["blank_pages"] and r["heading_text_match"] and abs(r["size"][0]-595)<2 and abs(r["size"][1]-842)<2 and r["print_calls"]==(1 if r["mode"]=="quick" else 2) for r in pdfs), "PDF QA failures"
+          PY
+          python /tmp/pest-r13-test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pest-r13c-qa-evidence
+          path: /tmp/pest-r13-evidence

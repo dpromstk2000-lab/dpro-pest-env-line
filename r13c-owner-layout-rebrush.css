@@ -1,0 +1,39 @@
+/* R13C owner sidebar: bounded height, independently scrollable navigation, footer never clipped. */
+@media(min-width:701px){
+ body.pest-owner .topbar{height:100vh;height:100dvh;max-height:100dvh;bottom:auto;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;overflow:hidden;}
+ body.pest-owner .topbar .brand{min-height:0;overflow-wrap:anywhere;}
+ body.pest-owner #nav{height:100%;min-height:0;overflow:hidden;}
+ body.pest-owner #nav .nav{height:100%;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:8px;}
+ body.pest-owner .owner-nav-scroll{min-height:0;overflow-y:auto;overflow-x:hidden;}
+ body.pest-owner .owner-nav-group{flex-shrink:0;}
+ body.pest-owner .r13-entry{margin:0;min-height:44px;align-self:end;}
+}
+/* Mobile: fixed header is independent of the document scroll container.
+   Reserve its collapsed height; only the expanded navigation list scrolls. */
+@media(max-width:700px){
+ body.pest-owner{padding-top:146px;}
+ body.pest-owner .topbar{position:fixed;top:0;left:0;right:0;bottom:auto;width:100%;max-height:60dvh;display:grid;grid-template-rows:auto auto minmax(0,1fr);overflow:hidden;}
+ body.pest-owner #nav{min-height:0;overflow:hidden;}
+ body.pest-owner #nav .nav{min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:4px;}
+ body.pest-owner .owner-nav-scroll{grid-row:1;min-height:0;max-height:28dvh;overflow-y:auto;overflow-x:hidden;}
+ body.pest-owner .owner-nav-group{flex-shrink:0;}
+ body.pest-owner .r13-entry{grid-row:2;flex:none;margin:0;min-height:40px;}
+ body.pest-owner .pest-admin-panel,body.pest-owner #app>section,body.pest-owner #owner-dashboard-title{scroll-margin-top:150px;}
+}
+@media print{body.pest-owner{padding-top:0;}}
+.pest-owner .pest-admin-panel{width:auto;max-width:1600px;margin:18px var(--owner-gap) 18px calc(var(--owner-side) + var(--owner-gap));min-width:0;}
+.pest-owner .pest-admin-panel[hidden]{display:none;}
+.pest-owner .pest-admin-panel h2{font-size:22px;margin:0 0 12px;}
+.pest-owner .pest-admin-panel .grid{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));}
+.pest-admin-panel .calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:14px 0;}
+.pest-admin-panel .cal-day{min-width:0;min-height:90px;border:1px solid #dce5dc;border-radius:6px;padding:7px;background:#fff;overflow-wrap:anywhere;}
+.pest-admin-panel .cal-day[data-other=true]{background:#f3f5f3;color:#68776b;}
+.pest-admin-panel .cal-day[data-today=true]{border:2px solid #17643b;}
+.pest-admin-panel .cal-event{display:block;font-size:13px;background:#e8f1e9;color:#173e2a;border-radius:4px;margin-top:5px;padding:4px;}
+.pest-admin-panel .admin-table{min-width:500px;}
+.pest-admin-panel .admin-kpi{font-size:27px;font-weight:800;}
+.pest-admin-panel .admin-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:8px 16px;}
+.pest-admin-panel .admin-form .field{margin:0;}
+.pest-admin-panel .admin-form .row{grid-column:1/-1;}
+.pest-admin-panel .admin-alert{margin:12px 0;padding:10px;background:#fff4d9;border:1px solid #e8cf8d;border-radius:8px;}
+@media(max-width:700px){.pest-admin-panel .calendar{gap:2px;}.pest-admin-panel .cal-day{min-height:64px;padding:3px;font-size:12px;}.pest-admin-panel .cal-event{font-size:10px;padding:2px;}.pest-admin-panel .admin-form{grid-template-columns:1fr;}}

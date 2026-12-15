@@ -2,7 +2,7 @@ name: PEST R13C isolated support QA
 on:
   workflow_dispatch:
   push:
-    branches: [pest-r13c-qa, pest-r13c-guide-delta-20261215, main]
+    branches: [pest-r13c-qa, pest-r13c-guide-delta-20261215, pest-r13c-dashboard-nav-20261215, main]
     paths:
       - 'r13c-*'
       - 'owner.html'
@@ -36,6 +36,9 @@ jobs:
           set -eu
           mkdir -p /tmp/pest-r13-evidence
           git rev-parse HEAD | tee /tmp/pest-r13-evidence/COMMIT.txt
+          for f in pest-admin-core.js pest-admin-ui.js r13c-owner-layout.js r13c-owner-layout.css r13c-owner-layout-rebrush.css r13c-support.js r13c-data.js; do
+            test "$(git hash-object "$f")" = "$(git rev-parse 1198e348affb1e8b0f5aa57d47c61f7e730a56d9:"$f")" || { echo "Frozen file changed: $f"; exit 1; }
+          done
           for f in ui.js config.js demo-core.js owner-app.js staff-app.js customer-app.js owner-ipad-app.js tutorial.html guide-center.html lp.html product-site.html a4-flyer.html; do
             test "$(git hash-object "$f")" = "$(git rev-parse 9a0e40e91d6f7a1433237ae73bf7d14e73402fd6:"$f")" || { echo "Frozen file changed: $f"; exit 1; }
           done
@@ -52,7 +55,7 @@ jobs:
           from pathlib import Path
           import json, traceback, fitz
           base='http://127.0.0.1:8765/'
-          out=Path('/tmp/pest-r13-evidence');out.mkdir(exist_ok=True); results=[]; errors=[]; outside=[]
+          out=Path('/tmp/pest-r13-evidence');out.mkdir(exist_ok=True); results=[]; errors=[]; outside=[]; kpi_results=[]
           roles={'owner':'owner.html?demo=1','staff':'staff.html?demo=1&staff=a','ipad':'owner-ipad.html?demo=1','customer':'customer.html?demo=1','inquiry':'inquiry.html?demo=1'}
           with sync_playwright() as p:
            b=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -73,6 +76,31 @@ jobs:
                 assert side['x']==0 and body['x']>=side['width'] and entry['y']+entry['height']>=side['height']-25, (side,body,entry)
                else:page.locator('#owner-menu-toggle').click()
                assert page.locator('[data-owner-jump=inquiries]').is_hidden() # DEMO does not implement receipt conversion
+               # Test the six visible dashboard cards, including zero-count cards.
+               def open_overview():
+                if w<768 and page.locator('#owner-menu-toggle').get_attribute('aria-expanded')=='false':page.locator('#owner-menu-toggle').click()
+                page.locator('[data-owner-jump=overview]').click()
+                page.wait_for_selector('#pest-admin-panel button[data-pest-kpi-target]')
+                assert page.locator('#pest-admin-panel button[data-pest-kpi-target]').count()==6
+               initial=page.evaluate('localStorage.getItem("dpro_pest_env_demo_v1")')
+               for key,dest in [('calendar','訪問・施工カレンダー'),('receiptDemo','受付BOX'),('cases','#r9-demo-cases'),('actions','未完了・期限超過'),('recurring','定期防除管理'),('reports','#r9-demo-reports')]:
+                open_overview();kpi=page.locator('#pest-admin-panel button[data-pest-kpi-target="'+key+'"]')
+                assert kpi.is_enabled();assert kpi.locator('.admin-kpi').inner_text().isdigit()
+                if w<768:kpi.tap()
+                else:kpi.focus();kpi.press('Enter')
+                page.wait_for_function('(k)=>document.body.dataset.ownerScreen===k',arg=key)
+                assert page.locator('[data-owner-jump="'+key+'"]').get_attribute('aria-current')=='location'
+                if dest.startswith('#'):page.locator(dest).wait_for(state='visible')
+                else:
+                 page.wait_for_function('(s)=>document.querySelector("#pest-admin-panel h2")?.textContent===s',arg=dest)
+                 assert page.locator('#pest-admin-panel').is_visible()
+                if key=='calendar':
+                 page.wait_for_selector('[data-admin-action=mode][data-id=day][aria-pressed=true]')
+                 assert page.locator('.cal-day').count()==1 and page.locator('.cal-day[data-today=true]').count()==1
+                assert page.evaluate('localStorage.getItem("dpro_pest_env_demo_v1")')==initial
+                kpi_results.append({'width':w,'target':key,'result':'PASS'})
+               open_overview();page.screenshot(path=str(out/f'dashboard-kpi-{w}.png'))
+               if w<768 and page.locator('#owner-menu-toggle').get_attribute('aria-expanded')=='false':page.locator('#owner-menu-toggle').click()
                for key,selector in [('cases','#r9-demo-cases'),('detail','#detail'),('reports','#r9-demo-reports'),('dashboard','#owner-dashboard-title')]:
                 if w<768 and page.locator('#owner-menu-toggle').get_attribute('aria-expanded')=='false':page.locator('#owner-menu-toggle').click()
                 page.locator('[data-owner-jump='+key+']').click()
@@ -141,8 +169,9 @@ jobs:
              pdfs.append({'role':role,'mode':mode,'pages':len(d),'size':[round(d[0].rect.width,1),round(d[0].rect.height,1)],'mode_print_calls':mode_calls,'print_calls':button_calls,'initial_trace':initial_trace,'mode_trace':mode_trace,'full_trace':full_trace,'trace_ok':trace_ok,'headings':page.locator('#content h3').count(),'blank_pages':sum(not pg.get_text().strip() for pg in d),'heading_text_match':all(''.join(h.split()) in ''.join(''.join(pg.get_text() for pg in d).split()) for h in page.locator('#content h3').all_inner_texts())});d.close();page.close()
            c.close()
            b.close()
-          print(json.dumps({'browser':results,'pdfs':pdfs,'external_requests':outside,'page_errors':errors},ensure_ascii=False,indent=2));(out/'results.json').write_text(json.dumps({'browser':results,'pdfs':pdfs,'external_requests':outside,'page_errors':errors},ensure_ascii=False,indent=2))
+          print(json.dumps({'browser':results,'dashboard_cards':kpi_results,'pdfs':pdfs,'external_requests':outside,'page_errors':errors},ensure_ascii=False,indent=2));(out/'results.json').write_text(json.dumps({'browser':results,'dashboard_cards':kpi_results,'pdfs':pdfs,'external_requests':outside,'page_errors':errors},ensure_ascii=False,indent=2))
           
+          assert len(kpi_results)==24 and all(r["result"]=="PASS" for r in kpi_results), "Dashboard card QA failures"
           assert len(results)==20 and all(r["result"]=="PASS" for r in results), "Browser QA failures"
           assert not outside and not errors, "External requests or JS errors"
           assert len(pdfs)==10 and all((r["mode"]!="quick" or r["pages"]==1) and not r["blank_pages"] and r["heading_text_match"] and abs(r["size"][0]-595)<2 and abs(r["size"][1]-842)<2 and r["mode_print_calls"]==0 and r["print_calls"]==1 and r["trace_ok"] for r in pdfs), "PDF QA failures"

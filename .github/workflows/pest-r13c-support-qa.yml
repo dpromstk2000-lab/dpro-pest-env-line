@@ -2,7 +2,7 @@ name: PEST R13C isolated support QA
 on:
   workflow_dispatch:
   push:
-    branches: [pest-r13c-qa, pest-r13c-guide-delta-20261215, pest-r13c-dashboard-nav-20261215, main]
+    branches: [pest-r13c-qa, pest-r13c-guide-delta-20261215, pest-r13c-dashboard-nav-20261215, pest-r13c-dashboard-return-20261215, main]
     paths:
       - 'r13c-*'
       - 'owner.html'
@@ -55,7 +55,7 @@ jobs:
           from pathlib import Path
           import json, traceback, fitz
           base='http://127.0.0.1:8765/'
-          out=Path('/tmp/pest-r13-evidence');out.mkdir(exist_ok=True); results=[]; errors=[]; outside=[]; kpi_results=[]
+          out=Path('/tmp/pest-r13-evidence');out.mkdir(exist_ok=True); results=[]; errors=[]; outside=[]; kpi_results=[]; return_results=[]
           roles={'owner':'owner.html?demo=1','staff':'staff.html?demo=1&staff=a','ipad':'owner-ipad.html?demo=1','customer':'customer.html?demo=1','inquiry':'inquiry.html?demo=1'}
           with sync_playwright() as p:
            b=p.chromium.launch(headless=True,args=['--no-sandbox'])
@@ -82,6 +82,20 @@ jobs:
                 page.locator('[data-owner-jump=overview]').click()
                 page.wait_for_selector('#pest-admin-panel button[data-pest-kpi-target]')
                 assert page.locator('#pest-admin-panel button[data-pest-kpi-target]').count()==6
+                page.locator('[data-pest-dashboard-return]').wait_for(state='detached')
+               def return_home(key,source):
+                back=page.locator('[data-pest-dashboard-return]')
+                back.wait_for(state='visible');assert back.count()==1 and back.is_enabled()
+                assert 'ダッシュボードに戻る' in back.inner_text()
+                if w<768:back.tap()
+                else:back.focus();back.press('Enter')
+                page.wait_for_function("document.body.dataset.ownerScreen==='overview'")
+                page.wait_for_selector('#pest-admin-panel button[data-pest-kpi-target]')
+                assert page.locator('#pest-admin-panel button[data-pest-kpi-target]').count()==6
+                assert page.locator('[data-owner-jump=overview]').get_attribute('aria-current')=='location'
+                back.wait_for(state='detached')
+                assert page.evaluate('localStorage.getItem("dpro_pest_env_demo_v1")')==initial
+                return_results.append({'width':w,'target':key,'source':source,'result':'PASS'})
                initial=page.evaluate('localStorage.getItem("dpro_pest_env_demo_v1")')
                for key,dest in [('calendar','訪問・施工カレンダー'),('receiptDemo','受付BOX'),('cases','#r9-demo-cases'),('actions','未完了・期限超過'),('recurring','定期防除管理'),('reports','#r9-demo-reports')]:
                 open_overview();kpi=page.locator('#pest-admin-panel button[data-pest-kpi-target="'+key+'"]')
@@ -99,6 +113,16 @@ jobs:
                  assert page.locator('.cal-day').count()==1 and page.locator('.cal-day[data-today=true]').count()==1
                 assert page.evaluate('localStorage.getItem("dpro_pest_env_demo_v1")')==initial
                 kpi_results.append({'width':w,'target':key,'result':'PASS'})
+                if key=='calendar':page.screenshot(path=str(out/f'dashboard-return-{w}.png'))
+                return_home(key,'card')
+               # The remaining visible Owner menu screens also require a single return button.
+               for key in ('customers','properties','staff','settings','quotes','reportsAll','dashboard','detail'):
+                if w<768 and page.locator('#owner-menu-toggle').get_attribute('aria-expanded')=='false':page.locator('#owner-menu-toggle').click()
+                page.locator('[data-owner-jump='+key+']').click()
+                page.wait_for_function('(k)=>document.body.dataset.ownerScreen===k',arg=key)
+                if key in ('customers','properties','staff','settings','quotes','reportsAll'):
+                 page.wait_for_selector('#pest-admin-panel h2')
+                return_home(key,'menu')
                open_overview();page.screenshot(path=str(out/f'dashboard-kpi-{w}.png'))
                if w<768 and page.locator('#owner-menu-toggle').get_attribute('aria-expanded')=='false':page.locator('#owner-menu-toggle').click()
                for key,selector in [('cases','#r9-demo-cases'),('detail','#detail'),('reports','#r9-demo-reports'),('dashboard','#owner-dashboard-title')]:
@@ -169,8 +193,9 @@ jobs:
              pdfs.append({'role':role,'mode':mode,'pages':len(d),'size':[round(d[0].rect.width,1),round(d[0].rect.height,1)],'mode_print_calls':mode_calls,'print_calls':button_calls,'initial_trace':initial_trace,'mode_trace':mode_trace,'full_trace':full_trace,'trace_ok':trace_ok,'headings':page.locator('#content h3').count(),'blank_pages':sum(not pg.get_text().strip() for pg in d),'heading_text_match':all(''.join(h.split()) in ''.join(''.join(pg.get_text() for pg in d).split()) for h in page.locator('#content h3').all_inner_texts())});d.close();page.close()
            c.close()
            b.close()
-          print(json.dumps({'browser':results,'dashboard_cards':kpi_results,'pdfs':pdfs,'external_requests':outside,'page_errors':errors},ensure_ascii=False,indent=2));(out/'results.json').write_text(json.dumps({'browser':results,'dashboard_cards':kpi_results,'pdfs':pdfs,'external_requests':outside,'page_errors':errors},ensure_ascii=False,indent=2))
+          print(json.dumps({'browser':results,'dashboard_cards':kpi_results,'dashboard_returns':return_results,'pdfs':pdfs,'external_requests':outside,'page_errors':errors},ensure_ascii=False,indent=2));(out/'results.json').write_text(json.dumps({'browser':results,'dashboard_cards':kpi_results,'dashboard_returns':return_results,'pdfs':pdfs,'external_requests':outside,'page_errors':errors},ensure_ascii=False,indent=2))
           
+          assert len(return_results)==56 and all(r["result"]=="PASS" for r in return_results), "Dashboard return QA failures"
           assert len(kpi_results)==24 and all(r["result"]=="PASS" for r in kpi_results), "Dashboard card QA failures"
           assert len(results)==20 and all(r["result"]=="PASS" for r in results), "Browser QA failures"
           assert not outside and not errors, "External requests or JS errors"

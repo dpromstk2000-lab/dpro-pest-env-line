@@ -2,7 +2,7 @@ name: PEST R13C isolated support QA
 on:
   workflow_dispatch:
   push:
-    branches: [pest-r13c-qa, main]
+    branches: [pest-r13c-qa, pest-r13c-guide-delta-20261215, main]
     paths:
       - 'r13c-*'
       - 'owner.html'
@@ -37,7 +37,7 @@ jobs:
           mkdir -p /tmp/pest-r13-evidence
           git rev-parse HEAD | tee /tmp/pest-r13-evidence/COMMIT.txt
           for f in ui.js config.js demo-core.js owner-app.js staff-app.js customer-app.js owner-ipad-app.js tutorial.html guide-center.html lp.html product-site.html a4-flyer.html; do
-            test "$(git hash-object "$f")" = "$(git rev-parse d9eb0d1d4b5887327148a793280a9c63d96ba9c5:"$f")" || { echo "Frozen file changed: $f"; exit 1; }
+            test "$(git hash-object "$f")" = "$(git rev-parse 9a0e40e91d6f7a1433237ae73bf7d14e73402fd6:"$f")" || { echo "Frozen file changed: $f"; exit 1; }
           done
           for f in r13c-*.js; do node --check "$f"; done
       - name: Test real browser without external or mutation requests

@@ -1,0 +1,179 @@
+name: PEST ENV Proposal Isolated Capture 20261216
+on:
+  push:
+    branches: [proposal-pest-capture-20261216]
+    paths: ['.github/workflows/pest-proposal-capture-20261216.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pest-proposal-capture-20261216
+  cancel-in-progress: false
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/proposal-pest-capture-20261216'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      FIXED_MAIN: 6992fb9a945f8484cc11cdf78017268a8e09efd3
+      OFFICIAL_SHA: ce0cebfba5bdbb7361a67792d2c46ad1f7f423ab
+      COVER_BLOB: 90c26451aa0b5bdc1b4e2a6d0b949024f62eaa6e
+      TZ: Asia/Tokyo
+      OUT: /tmp/pest-proposal-capture
+    steps:
+      - name: Checkout fixed approved product source (read only)
+        uses: actions/checkout@v4
+        with:
+          ref: 6992fb9a945f8484cc11cdf78017268a8e09efd3
+          path: source
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Prepare dependencies and official marketing photo (before capture)
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p "$OUT"
+          test "$(git -C source rev-parse HEAD)" = "$FIXED_MAIN"
+          printf 'source=%s\nexecution=%s\nbranch=%s\nrun=%s\nattempt=%s\n' "$FIXED_MAIN" "$GITHUB_SHA" "$GITHUB_REF" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$OUT/COMMIT.txt"
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+          # Exact, existing official illustration; this is not customer evidence.
+          # Separate from browser capture; no credentials or live API involved.
+          if curl --fail --silent --show-error --location --max-time 30 "https://raw.githubusercontent.com/dpromstk2000-lab/dpro-shop-official-site/${OFFICIAL_SHA}/systems/pest-env-r10-hero.webp" -o "$OUT/cover-original.webp" && test "$(git hash-object "$OUT/cover-original.webp")" = "$COVER_BLOB"; then
+            printf 'PASS official image blob=%s source=%s\n' "$COVER_BLOB" "$OFFICIAL_SHA" > "$OUT/COVER_STATUS.txt"
+            sha256sum "$OUT/cover-original.webp" >> "$OUT/COVER_STATUS.txt"
+          else
+            rm -f "$OUT/cover-original.webp"
+            printf 'BLOCK official image not retrieved or blob mismatch; do not substitute\n' > "$OUT/COVER_STATUS.txt"
+          fi
+      - name: Capture actual isolated DEMO using loopback GET only
+        shell: bash
+        run: |
+          set -eu
+          test "$(git -C source rev-parse HEAD)" = "$FIXED_MAIN"
+          python -u - <<'PY'
+          import datetime, functools, hashlib, http.server, json, os, pathlib, struct, threading, traceback
+          from urllib.parse import urlsplit
+          from playwright.sync_api import sync_playwright
+          root=pathlib.Path('source').resolve()
+          out=pathlib.Path(os.environ['OUT'])
+          allowed={p.name for p in root.iterdir() if p.is_file() and p.suffix in ('.html','.js','.css')}
+          class Handler(http.server.SimpleHTTPRequestHandler):
+              def __init__(self,*a,**kw): super().__init__(*a,directory=str(root),**kw)
+              def do_GET(self):
+                  path=urlsplit(self.path).path
+                  if path.lstrip('/') not in allowed or path.count('/')!=1:
+                      self.send_error(403); return
+                  super().do_GET()
+              def do_POST(self): self.send_error(405)
+              def do_HEAD(self): self.send_error(405)
+          server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler)
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          origin=f'http://127.0.0.1:{server.server_port}'
+          results=[]; blocked=[]; errors=[]; failures=[]; checks=[]
+          def guard(route):
+              req=route.request; u=urlsplit(req.url)
+              if req.method=='GET' and f'{u.scheme}://{u.netloc}'==origin and u.path.lstrip('/') in allowed and u.path.count('/')==1:
+                  route.continue_()
+              else:
+                  blocked.append({'method':req.method,'origin':f'{u.scheme}://{u.netloc}','path':u.path}); route.abort()
+          def capture(page,name,role,source,section,pages,condition,full=False):
+              page.evaluate('document.fonts.ready')
+              page.wait_for_timeout(150)
+              assert page.url.startswith(origin+'/') and 'demo=1' in page.url, page.url
+              path=out/(name+'.png')
+              page.screenshot(path=str(path),full_page=full,animations='disabled')
+              raw=path.read_bytes(); w,h=struct.unpack('>II',raw[16:24])
+              results.append({'file':path.name,'sha256':hashlib.sha256(raw).hexdigest(),'width':w,'height':h,'viewport':page.viewport_size,'utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'source':source,'role':role,'section':section,'proposal_pages':pages,'condition':condition,'path':urlsplit(page.url).path+'?'+urlsplit(page.url).query,'horizontal_overflow':page.evaluate('document.documentElement.scrollWidth > innerWidth+1')})
+          def nav(page,path,selector):
+              page.goto(origin+'/'+path,wait_until='domcontentloaded')
+              page.locator(selector).first.wait_for(state='visible',timeout=15000)
+          def owner(page,key):
+              if page.viewport_size['width']<768 and page.locator('#owner-menu-toggle').get_attribute('aria-expanded')=='false': page.locator('#owner-menu-toggle').click()
+              page.locator(f'[data-owner-jump="{key}"]').click()
+              page.wait_for_function('(k)=>document.body.dataset.ownerScreen===k',arg=key)
+              if key in ('cases','detail','reports'):
+                  page.locator({'cases':'#r9-demo-cases','detail':'#detail','reports':'#r9-demo-reports'}[key]).wait_for(state='visible')
+              else:
+                  page.locator('#pest-admin-panel h2').wait_for(state='visible')
+          def attempt(label,fn):
+              try: fn(); checks.append({'name':label,'status':'PASS'})
+              except Exception as e:
+                  failures.append({'name':label,'error':str(e)[:600]}); checks.append({'name':label,'status':'FAIL'}); traceback.print_exc()
+          try:
+              with sync_playwright() as p:
+                  browser=p.chromium.launch(headless=True,args=['--disable-background-networking'])
+                  ctx=browser.new_context(viewport={'width':1440,'height':1000},locale='ja-JP',timezone_id='Asia/Tokyo',service_workers='block',accept_downloads=False)
+                  ctx.route('**/*',guard)
+                  ctx.route_web_socket('**/*',lambda ws:(blocked.append({'method':'WEBSOCKET','origin':'blocked','path':urlsplit(ws.url).path}),ws.close()))
+                  def make(context):
+                      page=context.new_page(); page.on('pageerror',lambda e:errors.append(str(e)[:600])); page.set_default_timeout(10000); return page
+                  page=make(ctx)
+                  def entry():
+                      nav(page,'demo-prepare.html?demo=1','.rolegrid .role'); assert page.locator('.rolegrid .role').count()==5
+                      capture(page,'01-entry','共通','demo-prepare.html','5役割入口',[6],'架空DEMO・閲覧')
+                  attempt('入口',entry)
+                  def inquiry():
+                      nav(page,'inquiry.html?demo=1','#form'); page.locator('[name=customer_name]').fill('架空衛生点検先'); page.locator('[name=contact]').fill('090-0000-0000'); page.locator('[name=property_kind]').select_option('restaurant'); page.locator('[name=symptom]').fill('厨房の定期点検を相談したい（架空）'); page.locator('#form input[type=checkbox]').check()
+                      capture(page,'02-inquiry','顧客','inquiry.html','相談入力',[7],'架空入力・ファイル添付なし',True)
+                      page.locator('#submit').click(); page.get_by_text('DEMO受付完了（本番送信なし）').wait_for()
+                      capture(page,'03-inquiry-complete','顧客','inquiry.html','架空受付完了',[7,8],'ブラウザ内のみ',True)
+                  attempt('相談の架空受付',inquiry)
+                  def start_owner():
+                      nav(page,'owner.html?demo=1','[data-owner-jump=overview]'); page.wait_for_function('document.body.dataset.ownerReady==="true"'); owner(page,'overview')
+                  def receipt():
+                      start_owner(); owner(page,'receiptDemo'); page.get_by_text('架空衛生点検先',exact=True).wait_for(); page.locator('[data-admin-action=receiptEdit]').first.click(); page.locator('[data-admin-form=receipt]').wait_for(); capture(page,'04-receipt','管理者','owner.html / pest-admin-ui.js','受付BOX・案件化フォーム',[8],'同一隔離ブラウザ内の架空受付',True)
+                      page.locator('[data-admin-form=receipt] [name=property_name]').fill('架空衛生施設'); page.locator('[data-admin-form=receipt] [name=address]').fill('架空現場・実住所なし'); page.locator('[data-admin-form=receipt] button[type=submit]').click(); page.get_by_text('案件化済み',exact=False).first.wait_for(); capture(page,'05-receipt-converted','管理者','owner.html / pest-admin-ui.js','案件化済み表示',[8],'架空受付のみ変換',True)
+                  attempt('受付BOX・案件化',receipt)
+                  def admin(key,name,title,pages,full=False):
+                      start_owner(); owner(page,key); capture(page,name,'管理者','owner.html / pest-admin-ui.js',title,pages,'固定main・架空データ',full)
+                  for key,name,title,pages,full in [('overview','06-dashboard','ダッシュボード',[9,10],False),('customers','10-customers','顧客台帳',[15],False),('properties','11-properties','物件・現場管理',[15],False),('staff','12-staff-list','スタッフ管理',[16],False),('settings','13-settings','会社設定・休業日',[16,17],True),('actions','14-actions','未完了・期限超過',[25],False),('recurring','15-recurring','定期防除管理',[25],False),('quotes','16-quotes','見積管理一覧（提示操作なし）',[14],False),('reportsAll','17-reports-list','報告書一覧',[24],False),('cases','18-cases','案件ボード',[13],False),('detail','19-detail','案件詳細',[13,19],True)]:
+                      attempt(title,lambda k=key,n=name,t=title,ps=pages,f=full:admin(k,n,t,ps,f))
+                  def calendars():
+                      start_owner(); owner(page,'calendar')
+                      for mode,n,label in [('day','07-calendar-day','日'),('week','08-calendar-week','週'),('month','09-calendar-month','月')]:
+                          page.locator(f'[data-admin-action=mode][data-id={mode}]').click(); assert page.locator(f'[data-admin-action=mode][data-id={mode}]').get_attribute('aria-pressed')=='true'; capture(page,n,'管理者','owner.html / pest-admin-ui.js',label+'カレンダー',[11,12],'架空予定・登録画面',True)
+                  attempt('日週月カレンダー',calendars)
+                  def field():
+                      nav(page,'staff.html?demo=1','#detail #phase'); capture(page,'20-staff','現場スタッフ','staff.html / staff-app.js','現場カルテ・現調施工・Evidence',[18,19,20,21],'架空担当案件、実画像・薬剤情報なし',True)
+                      checks.append({'name':'現調施工保存のDEMO制限','inspection_disabled':page.locator('#inspection').is_disabled(),'treatment_disabled':page.locator('#treatment').is_disabled()})
+                      page.locator('#phase').select_option('after'); page.locator('#cap').fill('点検後の所見（架空）'); page.locator('#evadd').click(); page.get_by_text('点検後の所見（架空）',exact=True).wait_for(); capture(page,'21-staff-evidence','現場スタッフ','staff-app.js / demo-core.js','Evidence追加',[19,24],'架空所見を端末内保存',True)
+                      page.locator('#report').click(); page.get_by_text('報告をOwner確認待ちにしました:',exact=False).wait_for(); capture(page,'22-report-create','現場スタッフ','staff-app.js / demo-core.js','報告作成',[24],'架空報告・本番送信なし',True)
+                  attempt('現場カルテ・架空証跡・報告作成',field)
+                  def report():
+                      start_owner(); owner(page,'reports'); page.locator('#reports .approve').wait_for(); capture(page,'23-report-review','管理者','owner-app.js / demo-core.js','報告承認待ち',[24],'架空報告・公開操作は実行しない')
+                      owner(page,'reportsAll'); capture(page,'24-report-list','管理者','pest-admin-ui.js','報告書一覧',[24],'架空報告の状態確認')
+                  attempt('報告承認画面',report)
+                  def customer():
+                      nav(page,'customer.html?demo=1','#detail #caption'); capture(page,'25-customer','顧客','customer.html / customer-app.js','本人案件・相談追記・次回',[26],'架空本人案件',True)
+                  attempt('顧客マイページ',customer)
+                  def fieldmap():
+                      ipad=browser.new_context(viewport={'width':1024,'height':768},locale='ja-JP',timezone_id='Asia/Tokyo',service_workers='block',accept_downloads=False); ipad.route('**/*',guard); ipad.route_web_socket('**/*',lambda ws:(blocked.append({'method':'WEBSOCKET','origin':'blocked','path':urlsplit(ws.url).path}),ws.close()))
+                      ip=make(ipad); nav(ip,'owner-ipad.html?demo=1','#app .grid .card'); assert ip.get_by_text('図面 / PIN DEMO',exact=True).is_visible(); capture(ip,'26-field-map','現場iPad','owner-ipad.html / owner-ipad-app.js','区画・Trap捕獲数',[22,23],'閲覧専用DEMO・実図面/PIN編集なし',True); ipad.close()
+                  attempt('現場iPad閲覧',fieldmap)
+                  def mobile():
+                      m=browser.new_context(viewport={'width':390,'height':844},locale='ja-JP',timezone_id='Asia/Tokyo',service_workers='block',accept_downloads=False,is_mobile=True,has_touch=True,device_scale_factor=1); m.route('**/*',guard); m.route_web_socket('**/*',lambda ws:(blocked.append({'method':'WEBSOCKET','origin':'blocked','path':urlsplit(ws.url).path}),ws.close()))
+                      mp=make(m)
+                      for route,sel,name,role,src,pg in [('staff.html?demo=1','#detail #phase','27-staff-mobile','現場スタッフ','staff-app.js',[18,30]),('customer.html?demo=1','#detail #caption','28-customer-mobile','顧客','customer-app.js',[26,30]),('inquiry.html?demo=1','#form','29-inquiry-mobile','顧客','inquiry.html',[7,30])]:
+                          nav(mp,route,sel); capture(mp,name,role,src,'スマホ表示',pg,'390px・架空DEMO',True)
+                      m.close()
+                  attempt('スマホ3画面',mobile)
+                  ctx.close(); browser.close()
+          except Exception as e:
+              failures.append({'name':'runner','error':str(e)[:600]}); traceback.print_exc()
+          finally:
+              server.shutdown()
+              summary={'source_sha':os.environ['FIXED_MAIN'],'execution_sha':os.environ['GITHUB_SHA'],'branch':os.environ['GITHUB_REF'],'run_id':os.environ['GITHUB_RUN_ID'],'attempt':os.environ['GITHUB_RUN_ATTEMPT'],'captures':results,'checks':checks,'blocked_requests':blocked,'page_errors':errors,'failures':failures,'cover_status':(out/'COVER_STATUS.txt').read_text() if (out/'COVER_STATUS.txt').exists() else 'BLOCK','safety':'All browser network requests restricted to local allowed source GET. No real login, real attachment, production mutation, LINE, or deployment.'}
+              (out/'capture-results.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding='utf-8')
+              print(json.dumps({'screens':len(results),'failed':len(failures),'blocked':len(blocked),'errors':len(errors)},ensure_ascii=False))
+          assert len(results)==29 and not failures and not errors and not blocked, 'Incomplete capture; inspect artifact; do not mark pass'
+          PY
+          test -z "$(git -C source status --porcelain)"
+      - name: Store capture evidence only (no deployment)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pest-proposal-capture-20261216
+          path: /tmp/pest-proposal-capture/
+          if-no-files-found: error
+          retention-days: 7

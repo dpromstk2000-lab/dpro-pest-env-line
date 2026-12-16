@@ -11,7 +11,7 @@ concurrency:
 jobs:
   capture:
     if: github.ref == 'refs/heads/proposal-pest-capture-20261216'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
       FIXED_MAIN: 6992fb9a945f8484cc11cdf78017268a8e09efd3
@@ -27,6 +27,10 @@ jobs:
           path: source
           persist-credentials: false
           fetch-depth: 1
+      - name: Set up supported Python runtime
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Prepare dependencies and official marketing photo (before capture)
         shell: bash
         run: |
